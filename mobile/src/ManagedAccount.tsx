@@ -9,6 +9,7 @@ import {appleSignInEnabled,phoneSignInEnabled,signInWithApple} from './apple-sig
 import {PhoneNumberField} from './PhoneNumberField';
 import {contactPhone} from './contact-phone.mjs';
 import {cloudApi} from './cloud-api';
+import {cloudBackupBannerState} from './cloud-model.mjs';
 import {readLibrary,restoreCloudPlaces} from './library';
 type Account={id:string,email:string,phone?:string};
 type Mode='login'|'signup'|'email'|'phone'|'recovery'|'reset';
@@ -19,9 +20,28 @@ export function ManagedAccount({onRefresh,onContinue}:{onRefresh:()=>void,onCont
  const [country,setCountry]=useState<CountryCode>('IN'),[phone,setPhone]=useState(''),[linkingPhone,setLinkingPhone]=useState(false);
  const [code,setCode]=useState(''),[challenge,setChallenge]=useState<Challenge|null>(null),[resendAt,setResendAt]=useState(0),[clock,setClock]=useState(Date.now());
  const [busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[status,setStatus]=useState(''),[error,setError]=useState(false);
- const running=useRef(false),alive=useRef(true);
+ const [cloudBanner,setCloudBanner]=useState<ReturnType<typeof cloudBackupBannerState>|null>(null);
+ const running=useRef(false),alive=useRef(true),bannerReq=useRef(0);
  async function refreshSession(){const state=await managedAuth().state();if(alive.current){setUser(state.user);if(state.recoveryRequired)setMode('reset')}}
+ async function refreshCloudBanner(expectedUserId?:string){
+  if(!expectedUserId||!managedAuthEnabled){if(alive.current)setCloudBanner(null);return}
+  const seq=++bannerReq.current;
+  if(alive.current)setCloudBanner(cloudBackupBannerState({checking:true}));
+  try{
+   const [local,backup]=await Promise.all([readLibrary(),cloudApi('/api/cloud/places')]);
+   if(!alive.current||bannerReq.current!==seq)return;
+   setCloudBanner(cloudBackupBannerState({localCount:local.places.length,backup}));
+  }catch(e){
+   if(!alive.current||bannerReq.current!==seq)return;
+   const code=(e as {status?:unknown})?.status;
+   setCloudBanner(cloudBackupBannerState({errorStatus:typeof code==='number'?code:0}));
+  }
+ }
  useEffect(()=>{alive.current=true;if(!managedAuthEnabled){setLoading(false);return()=>{alive.current=false}}void refreshSession().catch(()=>{if(alive.current){setStatus('Secure sign-in is unavailable. Please try again.');setError(true)}}).finally(()=>{if(alive.current)setLoading(false)});const timer=setInterval(()=>setClock(Date.now()),1000);return()=>{alive.current=false;clearInterval(timer)}},[]);
+ useEffect(()=>{
+  if(!user?.id){bannerReq.current++;setCloudBanner(null);return}
+  void refreshCloudBanner(user.id);
+ },[user?.id]);
  function message(text:string,isError=false){if(alive.current){setStatus(text);setError(isError)}}
  function clearSecrets(){setPassword('');setConfirm('');setCode('');setVisible(false)}
  function switchMode(next:Mode){if(busy)return;setMode(next);setChallenge(null);clearSecrets();message('')}
@@ -58,9 +78,10 @@ export function ManagedAccount({onRefresh,onContinue}:{onRefresh:()=>void,onCont
   {loading?<View style={s.loading}><ActivityIndicator color="#183f35"/><Text style={s.body}>Opening your account…</Text></View>:user?<>
    <View style={s.profile}><View style={s.avatar}><Text style={s.initial}>{(user.email||'D').charAt(0).toUpperCase()}</Text></View><View style={s.profileText}><Text style={s.label}>SIGNED IN</Text><Text selectable style={s.accountAddress}>{user.email||user.phone||'Daari account'}</Text>{!!user.email&&!!user.phone&&<Text style={s.small}>{user.phone}</Text>}</View><Ionicons name="checkmark-circle" size={23} color="#3f7651"/></View>
    <Text style={s.sectionTitle}>Your cloud library</Text><Text style={s.body}>Back up places here, then sign in on another device and restore them. Backups are manual; alarms and journey history stay on each phone.</Text>
-   {button('Back up saved places',async()=>{const local=await readLibrary();Alert.alert('Back up destinations?',`Upload ${local.places.length} saved destinations and their alert settings? This replaces your existing cloud backup. GPS fixes, history and contacts are not uploaded.`,[{text:'Cancel',style:'cancel'},{text:'Back up',onPress:()=>void run(async()=>{const current=await cloudApi('/api/cloud/places');const result=await cloudApi('/api/cloud/places',{places:local.places,revision:current.revision,consent:true},'PUT');message(`${result.places.length} destinations backed up. Restore them on another device with this account.`);})}]);},'primary')}
-   {button('Restore on this device',async()=>{const backup=await cloudApi('/api/cloud/places');Alert.alert('Restore cloud destinations?',`Merge ${backup.places.length} destinations? Cloud copies replace matching local IDs. At most 50 places are retained.`,[{text:'Cancel',style:'cancel'},{text:'Restore',onPress:()=>void run(async()=>{await restoreCloudPlaces(backup.places);onRefresh();message('Destinations restored. You’re ready to plan your next journey.');})}]);})}
-   {button('Check cloud connection',async()=>{const [account,caps]=await Promise.all([cloudApi('/api/cloud/account'),cloudApi('/api/cloud/capabilities')]);message(`Connected as ${account.email||account.phone||'your account'}. Saved-place backup is available. AI ${caps.aiTripSetup?'is ready':'is not configured yet'}.`);})}
+   {cloudBanner&&<View accessibilityLiveRegion="polite" style={s.notice}>{cloudBanner.tone==='loading'?<ActivityIndicator color="#183f35"/>:<Ionicons name={cloudBanner.tone==='ready'?'cloud-done-outline':cloudBanner.tone==='warning'?'alert-circle-outline':cloudBanner.tone==='muted'?'cloud-offline-outline':'cloud-upload-outline'} size={24} color={cloudBanner.tone==='warning'?'#8a5315':cloudBanner.tone==='muted'?'#526c5c':'#183f35'}/>}<Text style={s.noticeTitle}>{cloudBanner.title}</Text><Text style={s.body}>{cloudBanner.detail}</Text></View>}
+   {button('Back up saved places',async()=>{const local=await readLibrary();Alert.alert('Back up destinations?',`Upload ${local.places.length} saved destinations and their alert settings? This replaces your existing cloud backup. GPS fixes, history and contacts are not uploaded.`,[{text:'Cancel',style:'cancel'},{text:'Back up',onPress:()=>void run(async()=>{const current=await cloudApi('/api/cloud/places');const result=await cloudApi('/api/cloud/places',{places:local.places,revision:current.revision,consent:true},'PUT');setCloudBanner(cloudBackupBannerState({localCount:local.places.length,backup:{places:result.places,updatedAt:result.updatedAt??Date.now()}}));message(`${result.places.length} destinations backed up. Restore them on another device with this account.`);})}]);},'primary')}
+   {button('Restore on this device',async()=>{const backup=await cloudApi('/api/cloud/places');Alert.alert('Restore cloud destinations?',`Merge ${backup.places.length} destinations? Cloud copies replace matching local IDs. At most 50 places are retained.`,[{text:'Cancel',style:'cancel'},{text:'Restore',onPress:()=>void run(async()=>{await restoreCloudPlaces(backup.places);onRefresh();const updatedLocal=await readLibrary();setCloudBanner(cloudBackupBannerState({localCount:updatedLocal.places.length,backup}));message('Destinations restored. You’re ready to plan your next journey.');})}]);})}
+   {button('Check cloud connection',async()=>{const [account,caps]=await Promise.all([cloudApi('/api/cloud/account'),cloudApi('/api/cloud/capabilities')]);void refreshCloudBanner(user.id);message(`Connected as ${account.email||account.phone||'your account'}. Saved-place backup is available. AI ${caps.aiTripSetup?'is ready':'is not configured yet'}.`);})}
    <View style={s.divider}/><Text style={s.sectionTitle}>Account & security</Text>
    {phoneSignInEnabled&&!linkingPhone&&button(user.phone?'Update linked phone number':'Link a phone number',async()=>{setLinkingPhone(true);setChallenge(null);setPhone('');})}
    {linkingPhone&&<View style={s.form}><Text style={s.body}>Verify a number to use it for this same account. A number already attached to another account cannot be merged here.</Text>{challenge?otp:<><PhoneNumberField country={country} onCountry={setCountry} value={phone} onChange={setPhone} disabled={busy}/>{button('Send verification code',async()=>sent('link',await managedAuth().linkPhone(contactPhone(country,phone))),'primary',!phone.trim()||countdown>0)}</>}<Pressable accessibilityRole="button" disabled={busy} style={s.textButton} onPress={()=>{setLinkingPhone(false);setChallenge(null)}}><Text style={s.textLink}>Cancel phone update</Text></Pressable></View>}
