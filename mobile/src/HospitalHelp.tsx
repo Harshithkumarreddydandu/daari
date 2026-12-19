@@ -5,7 +5,7 @@ import * as Location from 'expo-location';
 import {withTimeout} from './async-operation.mjs';
 import {hospitalLocation,parseHospitalTicket,validHospital} from './hospital-model.mjs';
 import type {Hospital,HospitalTicket} from './hospital-model.mjs';
-const BASE=process.env.EXPO_PUBLIC_DAARI_API_URL||'https://daari-india-journeys.rightfield32.chatgpt.site';
+const BASE=process.env.EXPO_PUBLIC_DAARI_API_URL||'';
 const KEY='daari-pending-hospital-alert-v1';
 type Snapshot=ReturnType<typeof hospitalLocation>;
 type Result={status:string,message:string,receiptId?:string|null};
