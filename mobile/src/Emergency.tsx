@@ -8,6 +8,8 @@ import {PhoneNumberField} from './PhoneNumberField';
 import {contactPhone,splitContactPhone} from './contact-phone.mjs';
 import type {CountryCode} from 'libphonenumber-js';
 import {NearbyEmergencyHelp} from './NearbyEmergencyHelp';
+import {closestByEmergencyType} from './nearby-emergency-model.mjs';
+import type {NearbyPlace} from './nearby-emergency-model.mjs';
 import {VehicleConnection} from './VehicleConnection';
 import {AccidentMonitor} from './AccidentMonitor';
 import {callPrimaryContact,requestContactCallPermission} from './emergency-call';
@@ -23,7 +25,7 @@ import {SafetyCloud} from './SafetyCloud';
 export function Emergency({onSetupContact}:{onSetupContact?:()=>void}){
  const [country,setCountry]=useState<CountryCode>('IN');
  const [data,setData]=useState(emergencyDefaults()),[loaded,setLoaded]=useState(false),[name,setName]=useState(''),[phone,setPhone]=useState(''),[editing,setEditing]=useState<string|null>(null),[status,setStatus]=useState(''),[busy,setBusy]=useState(false),[message,setMessage]=useState('I need help. Please call me. Sent using Daari.'),[language,setLanguage]=useState('en'),[type,setType]=useState('manual'),[clock,setClock]=useState(Date.now());
- const [section,setSection]=useState(''),[helpView,setHelpView]=useState<'sos'|'nearby'|'monitor'|'vehicle'>('sos');
+ const [section,setSection]=useState(''),[helpView,setHelpView]=useState<'sos'|'nearby'|'monitor'|'vehicle'>('sos'),[nearbyPlaces,setNearbyPlaces]=useState<NearbyPlace[]>([]);
  const [profile,setProfile]=useState<EmergencyProfile>(emergencyDefaults().profile);
  const running=useRef(false),generation=useRef(0),customMessage=useRef(false);
  useEffect(()=>{void readEmergency().then(s=>{setData(s);setProfile(s.profile);setLoaded(true)}).catch(()=>setStatus('Could not read secure emergency storage. Calling is still available.'));const t=setInterval(()=>{setClock(Date.now());if(!running.current)void readEmergency().then(setData).catch(()=>{})},1000);return()=>clearInterval(t)},[]);
@@ -88,6 +90,26 @@ export function Emergency({onSetupContact}:{onSetupContact?:()=>void}){
     {button(`Send location SMS to ${primaryContact.name}`,()=>Linking.openURL(smsUrl(primaryContact.phone)))}
    </>}
    {button('Share live location & SOS',()=>Share.share({message}))}
+   {incident.status==='activated'&&(()=>{
+    const closest=closestByEmergencyType(nearbyPlaces);
+    const items=([['Hospital',closest.hospital],['Police',closest.police],['Ambulance',closest.ambulance]] as const).flatMap(([kind,place])=>place?[[kind,place] as const]:[]);
+    const nearQuery=(term:string)=>data.profile.shareLocation&&incident.location?`${term} near ${incident.location.latitude.toFixed(5)},${incident.location.longitude.toFixed(5)}`:`${term} near me`;
+    return <View style={styles.nearbyStrip}>
+     <Text style={styles.label}>CLOSEST HOSPITALS & POLICE · TAP TO CALL (UNVERIFIED)</Text>
+     {items.map(([kind,place])=><View key={place.id} style={styles.nearbyRow}>
+      <Text style={styles.link}>{kind}: {place.name} · {(place.distanceMeters/1000).toFixed(1)} km ({place.source})</Text>
+      <View style={styles.row}>
+       {place.phone&&<Pressable accessibilityRole="link" style={styles.nearbyCall} onPress={()=>void Linking.openURL(`tel:${place.phone}`).catch(()=>setStatus('Could not open the dialer.'))}><Text style={styles.nearbyCallText}>Call {place.phone}</Text></Pressable>}
+       <Pressable accessibilityRole="link" style={styles.pillTab} onPress={()=>void Linking.openURL(place.mapsUrl).catch(()=>setStatus('Could not open Maps.'))}><Text style={styles.link}>Maps pin ↗</Text></Pressable>
+      </View>
+     </View>)}
+     {!items.length&&<Text style={styles.body}>{data.profile.shareLocation?'Searching nearby hospitals and police within 10 km…':'Enable location sharing or search Google Maps below.'}</Text>}
+     <View style={styles.row}>
+      <Pressable accessibilityRole="link" style={styles.pillTab} onPress={()=>void Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(nearQuery('hospitals'))}`).catch(()=>setStatus('Could not open Maps.'))}><Text style={styles.link}>Hospitals in Google Maps ↗</Text></Pressable>
+      <Pressable accessibilityRole="link" style={styles.pillTab} onPress={()=>void Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(nearQuery('police stations'))}`).catch(()=>setStatus('Could not open Maps.'))}><Text style={styles.link}>Police in Google Maps ↗</Text></Pressable>
+     </View>
+    </View>;
+   })()}
    {button('Nearby Police & Hospitals ↗',async()=>setHelpView('nearby'))}
    <Pressable accessibilityRole="button" style={styles.button} onPress={()=>void closeIncident().catch(e=>setStatus(e.message))}><Text style={styles.link}>{incident.status==='countdown'?"I’m safe · Cancel SOS":'Resolve incident'}</Text></Pressable>
   </View>}
@@ -125,10 +147,10 @@ export function Emergency({onSetupContact}:{onSetupContact?:()=>void}){
   {button('Delete local emergency data',async()=>{Alert.alert('Delete emergency data?','Deletes contacts, profile, and local incident history. This does not recall shared messages or delete cloud data.',[{text:'Cancel',style:'cancel'},{text:'Delete',style:'destructive',onPress:()=>void run(async()=>{generation.current++;await save(()=>emergencyDefaults());await stopEmergencyTracking().catch(()=>{});setProfile(emergencyDefaults().profile);setName('');setPhone('');setCountry('IN');setEditing(null);setMessage('I need help. Please call me.');setStatus('Local emergency data deleted.');})}])})}
   </>}
   </View>
-  <View style={{display:helpView==='nearby'?'flex':'none'}}><NearbyEmergencyHelp autoSearch={incident?.status==='activated'&&data.profile.shareLocation} onStatus={setStatus}/></View>
+  <View style={{display:helpView==='nearby'?'flex':'none'}}><NearbyEmergencyHelp autoSearch={incident?.status==='activated'&&data.profile.shareLocation} incident={incident||null} profile={data.profile} clock={clock} language={language} onResults={setNearbyPlaces} onStatus={setStatus}/></View>
   <View style={{display:helpView==='monitor'?'flex':'none'}}><AccidentMonitor/></View>
     <View style={{display:helpView==='vehicle'?'flex':'none'}}><VehicleConnection/></View>
   {!!status&&<Text accessibilityLiveRegion="polite" style={styles.body}>{status}</Text>}
  </View>
 }
-const styles=StyleSheet.create({card:{padding:20,gap:14,borderRadius:26,backgroundColor:'#fff',borderWidth:1,borderColor:'#dfe5d6'},title:{fontSize:22,fontWeight:'700',color:'#183f35'},body:{fontSize:14,lineHeight:22,color:'#526349'},label:{fontSize:10,letterSpacing:1,color:'#526349'},input:{padding:14,borderRadius:14,borderWidth:1,borderColor:'#dfe5d6',fontSize:16,color:'#183f35'},button:{padding:15,minHeight:48,borderRadius:14,borderWidth:1,borderColor:'#dfe5d6'},pillTab:{paddingHorizontal:14,paddingVertical:10,minHeight:44,borderRadius:999,borderWidth:1,borderColor:'#dfe5d6',justifyContent:'center'},link:{color:'#183f35',fontWeight:'600'},sosGrid:{flexDirection:'row',flexWrap:'wrap',gap:8},sosChip:{flexGrow:1,minWidth:100,flexDirection:'row',gap:6,backgroundColor:'#7a2722',paddingVertical:14,paddingHorizontal:12,borderRadius:14,alignItems:'center',minHeight:48,justifyContent:'center'},sosPrimary:{backgroundColor:'#aa342e'},sosChipText:{color:'#fff',fontSize:14,fontWeight:'700',textAlign:'center'},sos:{flexDirection:'row',gap:8,backgroundColor:'#aa342e',padding:17,minHeight:52,borderRadius:14,alignItems:'center',justifyContent:'center'},disabled:{opacity:0.5},white:{color:'#fff',fontSize:16,fontWeight:'700'},row:{flexDirection:'row',flexWrap:'wrap',gap:8},selected:{backgroundColor:'#ddf5a1'},panel:{gap:8,padding:12,backgroundColor:'#f3f6f1',borderRadius:14}});
+const styles=StyleSheet.create({card:{padding:20,gap:14,borderRadius:26,backgroundColor:'#fff',borderWidth:1,borderColor:'#dfe5d6'},title:{fontSize:22,fontWeight:'700',color:'#183f35'},body:{fontSize:14,lineHeight:22,color:'#526349'},label:{fontSize:10,letterSpacing:1,color:'#526349'},input:{padding:14,borderRadius:14,borderWidth:1,borderColor:'#dfe5d6',fontSize:16,color:'#183f35'},button:{padding:15,minHeight:48,borderRadius:14,borderWidth:1,borderColor:'#dfe5d6'},pillTab:{paddingHorizontal:14,paddingVertical:10,minHeight:44,borderRadius:999,borderWidth:1,borderColor:'#dfe5d6',justifyContent:'center'},link:{color:'#183f35',fontWeight:'600'},sosGrid:{flexDirection:'row',flexWrap:'wrap',gap:8},sosChip:{flexGrow:1,minWidth:100,flexDirection:'row',gap:6,backgroundColor:'#7a2722',paddingVertical:14,paddingHorizontal:12,borderRadius:14,alignItems:'center',minHeight:48,justifyContent:'center'},sosPrimary:{backgroundColor:'#aa342e'},sosChipText:{color:'#fff',fontSize:14,fontWeight:'700',textAlign:'center'},sos:{flexDirection:'row',gap:8,backgroundColor:'#aa342e',padding:17,minHeight:52,borderRadius:14,alignItems:'center',justifyContent:'center'},disabled:{opacity:0.5},white:{color:'#fff',fontSize:16,fontWeight:'700'},row:{flexDirection:'row',flexWrap:'wrap',gap:8},selected:{backgroundColor:'#ddf5a1'},panel:{gap:8,padding:12,backgroundColor:'#f3f6f1',borderRadius:14},nearbyStrip:{gap:8,padding:10,borderRadius:12,backgroundColor:'#fff',borderWidth:1,borderColor:'#dfe5d6'},nearbyRow:{gap:6,paddingTop:6,borderTopWidth:1,borderTopColor:'#edf0e9'},nearbyCall:{paddingHorizontal:12,paddingVertical:10,minHeight:44,borderRadius:999,backgroundColor:'#183f35',justifyContent:'center'},nearbyCallText:{color:'#fff',fontWeight:'700',fontSize:13}});
