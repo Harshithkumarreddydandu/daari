@@ -16,6 +16,8 @@ import {CurrentLocation} from './src/CurrentLocation';
 import {isEmulator} from './src/device-location';
 import {approachSummary,resolveLiveDistance} from './src/location-model.mjs';
 import * as Notifications from 'expo-notifications';
+import * as SplashScreen from 'expo-splash-screen';
+void SplashScreen.preventAutoHideAsync().catch(()=>{});
 import {readEmergency} from './src/emergency-storage';
 import type {LocationObject} from 'expo-location';
 import {JourneySetup} from './src/JourneySetup';
@@ -107,7 +109,7 @@ function DaariApp(){
   const selected=!!latitude.trim()&&!!longitude.trim()&&validPoint({latitude:Number(latitude),longitude:Number(longitude)});
   const skipReveal=shouldSkipLogoReveal({alarmTriggered:!!alarm?.triggeredAt,emergencyActive:urgentEmergency});
   useEffect(()=>{scrollTop()},[tab]);
-  return <View style={styles.root}>
+  return <View style={[styles.root,showReveal&&!skipReveal&&{backgroundColor:'#0d261f'}]}>
     <StatusBar barStyle={showReveal&&!skipReveal?'light-content':'dark-content'}/>
     <SafeAreaView style={styles.safe}>
     <AccountWelcome allowed={!showReveal&&!skipReveal&&!alarm&&!urgentEmergency} onRefresh={()=>void refresh()}/>

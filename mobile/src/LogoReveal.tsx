@@ -1,5 +1,6 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import * as SplashScreen from 'expo-splash-screen';
 import Animated, {
   Easing,
   ReduceMotion,
@@ -28,15 +29,16 @@ type Props = {
 export function LogoReveal({ visible, skip = false, onDone }: Props) {
   const reducedMotion = useReducedMotion();
   const insets = useSafeAreaInsets();
+  const [laidOut, setLaidOut] = useState(false);
   const finished = useRef(false);
   const doneTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const stageOpacity = useSharedValue(1);
   const stageScale = useSharedValue(1);
-  const auraOpacity = useSharedValue(0);
-  const auraScale = useSharedValue(0.92);
-  const logoOpacity = useSharedValue(0);
-  const logoScale = useSharedValue(0.91);
+  const auraOpacity = useSharedValue(0.14);
+  const auraScale = useSharedValue(0.95);
+  const logoOpacity = useSharedValue(1);
+  const logoScale = useSharedValue(0.94);
   const ringOneScale = useSharedValue(0.92);
   const ringOneOpacity = useSharedValue(0);
   const ringTwoScale = useSharedValue(0.92);
@@ -70,76 +72,85 @@ export function LogoReveal({ visible, skip = false, onDone }: Props) {
   }
 
   useEffect(() => {
+    if (skip || !visible) {
+      void SplashScreen.hideAsync().catch(() => {});
+    }
     if (skip && visible) finish();
   }, [skip, visible]);
 
   useEffect(() => {
-    if (!visible || skip || finished.current) return;
-    const totalMs = revealDurationMs(Boolean(reducedMotion));
+    // Wait until the reveal view has actually laid out so cold-boot splash time does not eat the 2s reveal.
+    if (!visible || skip || !laidOut || finished.current) return;
+    let cancelled = false;
+    let rafId = 0;
+    rafId = requestAnimationFrame(() => {
+      if (cancelled || finished.current) return;
+      void SplashScreen.hideAsync().catch(() => {});
+      const totalMs = revealDurationMs(Boolean(reducedMotion));
 
-    if (reducedMotion) {
-      auraOpacity.set(0.24);
-      auraScale.set(1);
-      logoOpacity.set(withTiming(1, { duration: 180, easing: EASE_OUT }));
-      logoScale.set(1);
-      titleOpacity.set(withTiming(1, { duration: 180, easing: EASE_OUT }));
-      titleY.set(0);
-      subOpacity.set(withTiming(1, { duration: 180, easing: EASE_OUT }));
-      subY.set(0);
-      trackOpacity.set(0);
-      stageOpacity.set(withDelay(totalMs - 160, withTiming(0, { duration: 160, easing: EASE_OUT })));
+      if (reducedMotion) {
+        auraOpacity.set(0.24);
+        auraScale.set(1);
+        logoOpacity.set(1);
+        logoScale.set(1);
+        titleOpacity.set(withTiming(1, { duration: 180, easing: EASE_OUT }));
+        titleY.set(0);
+        subOpacity.set(withTiming(1, { duration: 180, easing: EASE_OUT }));
+        subY.set(0);
+        trackOpacity.set(0);
+        stageOpacity.set(withDelay(totalMs - 160, withTiming(0, { duration: 160, easing: EASE_OUT })));
+        doneTimer.current = setTimeout(finish, totalMs);
+        return;
+      }
+
+      auraOpacity.set(withTiming(0.34, { duration: 520, easing: EASE_OUT }));
+      auraScale.set(withTiming(1.12, { duration: 950, easing: EASE_OUT }));
+
+      logoScale.set(withTiming(1, { duration: 520, easing: EASE_OUT }));
+
+      ringOneOpacity.set(
+        withDelay(
+          160,
+          withSequence(
+            withTiming(0.55, { duration: 180, easing: EASE_OUT }),
+            withTiming(0, { duration: 880, easing: EASE_OUT }),
+          ),
+        ),
+      );
+      ringOneScale.set(withDelay(160, withTiming(1.56, { duration: 1060, easing: EASE_OUT })));
+
+      ringTwoOpacity.set(
+        withDelay(
+          420,
+          withSequence(
+            withTiming(0.42, { duration: 180, easing: EASE_OUT }),
+            withTiming(0, { duration: 840, easing: EASE_OUT }),
+          ),
+        ),
+      );
+      ringTwoScale.set(withDelay(420, withTiming(1.78, { duration: 1020, easing: EASE_OUT })));
+
+      titleOpacity.set(withDelay(240, withTiming(1, { duration: 440, easing: EASE_OUT })));
+      titleY.set(withDelay(240, withTiming(0, { duration: 500, easing: EASE_OUT })));
+
+      subOpacity.set(withDelay(380, withTiming(1, { duration: 400, easing: EASE_OUT })));
+      subY.set(withDelay(380, withTiming(0, { duration: 440, easing: EASE_OUT })));
+
+      trackOpacity.set(withDelay(460, withTiming(1, { duration: 280, easing: EASE_OUT })));
+      beaconX.set(withDelay(520, withTiming(54, { duration: 920, easing: EASE_IN_OUT })));
+      destinationPulse.set(withDelay(1400, withTiming(1.16, { duration: 220, easing: EASE_OUT })));
+
+      stageOpacity.set(withDelay(1640, withTiming(0, { duration: 360, easing: EASE_OUT })));
+      stageScale.set(withDelay(1640, withTiming(1.03, { duration: 360, easing: EASE_OUT })));
+
       doneTimer.current = setTimeout(finish, totalMs);
-      return () => {
-        if (doneTimer.current) clearTimeout(doneTimer.current);
-      };
-    }
-
-    auraOpacity.set(withTiming(0.32, { duration: 520, easing: EASE_OUT }));
-    auraScale.set(withTiming(1.12, { duration: 950, easing: EASE_OUT }));
-
-    logoOpacity.set(withDelay(60, withTiming(1, { duration: 480, easing: EASE_OUT })));
-    logoScale.set(withDelay(60, withTiming(1, { duration: 560, easing: EASE_OUT })));
-
-    ringOneOpacity.set(
-      withDelay(
-        220,
-        withSequence(
-          withTiming(0.55, { duration: 180, easing: EASE_OUT }),
-          withTiming(0, { duration: 860, easing: EASE_OUT }),
-        ),
-      ),
-    );
-    ringOneScale.set(withDelay(220, withTiming(1.56, { duration: 1040, easing: EASE_OUT })));
-
-    ringTwoOpacity.set(
-      withDelay(
-        460,
-        withSequence(
-          withTiming(0.42, { duration: 180, easing: EASE_OUT }),
-          withTiming(0, { duration: 820, easing: EASE_OUT }),
-        ),
-      ),
-    );
-    ringTwoScale.set(withDelay(460, withTiming(1.78, { duration: 1000, easing: EASE_OUT })));
-
-    titleOpacity.set(withDelay(320, withTiming(1, { duration: 460, easing: EASE_OUT })));
-    titleY.set(withDelay(320, withTiming(0, { duration: 520, easing: EASE_OUT })));
-
-    subOpacity.set(withDelay(460, withTiming(1, { duration: 420, easing: EASE_OUT })));
-    subY.set(withDelay(460, withTiming(0, { duration: 460, easing: EASE_OUT })));
-
-    trackOpacity.set(withDelay(520, withTiming(1, { duration: 300, easing: EASE_OUT })));
-    beaconX.set(withDelay(560, withTiming(54, { duration: 880, easing: EASE_IN_OUT })));
-    destinationPulse.set(withDelay(1380, withTiming(1.16, { duration: 220, easing: EASE_OUT })));
-
-    stageOpacity.set(withDelay(1640, withTiming(0, { duration: 360, easing: EASE_OUT })));
-    stageScale.set(withDelay(1640, withTiming(1.03, { duration: 360, easing: EASE_OUT })));
-
-    doneTimer.current = setTimeout(finish, totalMs);
+    });
     return () => {
+      cancelled = true;
+      if (rafId) cancelAnimationFrame(rafId);
       if (doneTimer.current) clearTimeout(doneTimer.current);
     };
-  }, [visible, skip, reducedMotion]);
+  }, [visible, skip, laidOut, reducedMotion]);
 
   const stageStyle = useAnimatedStyle(() => ({
     opacity: stageOpacity.get(),
@@ -185,6 +196,9 @@ export function LogoReveal({ visible, skip = false, onDone }: Props) {
     <Animated.View
       accessibilityViewIsModal
       accessibilityLabel="Daari opening reveal"
+      onLayout={() => {
+        if (!laidOut) setLaidOut(true);
+      }}
       style={[s.overlay, stageStyle]}
     >
       <Pressable
