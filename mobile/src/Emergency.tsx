@@ -76,10 +76,10 @@ export function Emergency({onSetupContact}:{onSetupContact?:()=>void}){
  return <View style={styles.card}>
   <Text style={styles.title}>{language==='te'?'అత్యవసర సహాయం':'Emergency help'}</Text>
   <View style={styles.sosGrid}>{[['112','112 · All-in-One'],['100','100 · Police'],['108','108 · Ambulance']].map(([n,t])=>dial(n,t))}</View>
-    <View style={styles.row}>{([['sos','SOS & contacts'],['nearby','Nearby help'],['monitor','Accident detection'],['vehicle','Vehicle alerts']] as const).map(([key,title])=><Pressable key={key} accessibilityRole="tab" accessibilityState={{selected:helpView===key}} style={[styles.pillTab,helpView===key&&styles.selected]} onPress={()=>setHelpView(key)}><Text style={styles.link}>{title}</Text></Pressable>)}</View>
+    <View style={styles.row}>{([['sos','SOS & contacts'],['nearby','Nearby help'],['monitor','Crash monitor'],['vehicle','Car connect']] as const).map(([key,title])=><Pressable key={key} accessibilityRole="tab" accessibilityState={{selected:helpView===key}} style={[styles.pillTab,helpView===key&&styles.selected]} onPress={()=>setHelpView(key)}><Text style={styles.link}>{title}</Text></Pressable>)}</View>
   <View style={{display:helpView==='sos'?'flex':'none',gap:14}}>
   {button(language==='en'?'తెలుగులో SOS':'SOS in English',async()=>{const next=language==='en'?'te':'en';setLanguage(next);if(incident)setMessage(emergencyText(incident,data.profile,Date.now(),next))})}
-  <Text style={styles.body}>Emergency numbers open your phone dialer directly. Automatic police or hospital dispatch is not connected.</Text>
+  <Text style={styles.body}>Emergency numbers open your dialer; automatic police/hospital dispatch is not connected.</Text>
   <Text style={styles.label}>EMERGENCY TYPE</Text><View style={styles.row}>{([['manual','Need help'],['unsafe','Feel unsafe'],['accident','Accident'],['medical','Medical']] as const).map(([value,caption])=><Pressable key={value} disabled={!!incident} accessibilityRole="radio" accessibilityState={{checked:type===value}} onPress={()=>setType(value)} style={[styles.pillTab,type===value&&styles.selected]}><Text style={styles.link}>{caption}</Text></Pressable>)}</View>
   {!incident?<Pressable accessibilityRole="button" disabled={!loaded||busy} style={[styles.sos,(!loaded||busy)&&styles.disabled]} onPress={()=>{tapConfirm();void run(begin)}}><Ionicons name="alert-circle" size={18} color="#fff"/><Text style={styles.white}>Activate SOS · 5 second countdown</Text></Pressable>:<View style={styles.panel}>
    <Text accessibilityLiveRegion="assertive" style={styles.title}>{incident.status==='countdown'?`SOS in ${Math.max(0,Math.ceil((incident.deadline-clock)/1000))}s`:'SOS activated'}</Text>
@@ -113,7 +113,7 @@ export function Emergency({onSetupContact}:{onSetupContact?:()=>void}){
    {button('Nearby Police & Hospitals ↗',async()=>setHelpView('nearby'))}
    <Pressable accessibilityRole="button" style={styles.button} onPress={()=>void closeIncident().catch(e=>setStatus(e.message))}><Text style={styles.link}>{incident.status==='countdown'?"I’m safe · Cancel SOS":'Resolve incident'}</Text></Pressable>
   </View>}
-  {!data.contacts.length&&<>{button('Add emergency contact',async()=>{if(onSetupContact)onSetupContact();else setSection('contacts')})}<Text style={styles.body}>Choose someone you trust. No emergency service is automatically dispatched.</Text></>}
+  {!data.contacts.length&&button('Add trusted contact',async()=>{if(onSetupContact)onSetupContact();else setSection('contacts')})}
   {button(section==='contacts'?'Hide trusted contacts':'Trusted contacts',async()=>setSection(section==='contacts'?'':'contacts'))}
   {section==='contacts'&&<>
   <Text style={styles.label}>TRUSTED CONTACTS · SAVED ON THIS DEVICE</Text>

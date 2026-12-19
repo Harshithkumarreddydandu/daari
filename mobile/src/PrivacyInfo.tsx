@@ -5,14 +5,12 @@ export function PrivacyInfo(){
  const [open,setOpen]=useState(false),[error,setError]=useState('');
  const privacy=process.env.EXPO_PUBLIC_DAARI_PRIVACY_URL,support=process.env.EXPO_PUBLIC_DAARI_SUPPORT_URL;
  const link=(label:string,url:string)=><Pressable accessibilityRole="link" style={s.button} onPress={()=>{setError('');void Linking.openURL(url).catch(()=>setError('Could not open this page. Check your connection and try again.'))}}><Text style={s.link}>{label} ↗</Text></Pressable>;
- return <View style={s.card}><Pressable accessibilityRole="button" accessibilityState={{expanded:open}} style={s.button} onPress={()=>setOpen(!open)}><Text style={s.title}>Privacy & your data {open?'−':'+'}</Text></Pressable>{open&&<>
- <Text style={s.body}>Your destination alerts, saved places and journey history are stored on this phone. GPS is used during an active journey or separately enabled SOS. You can end tracking, remove saved places, clear history and delete emergency contacts in the app.</Text>
- <Text style={s.body}>Online maps, place search and nearby directories send map areas or search terms to their configured providers. Opening directions, calls, SMS and sharing hands off to another app.</Text>
- <Text style={s.body}>AI trip setup sends only the text you submit to your Daari server and OpenAI, with your agreement. Do not include medical details or contact information. Daari does not save your AI request text. The provider may retain data under its own policies.</Text>
- <Text style={s.body}>{managedAuthEnabled?'Email/password and enabled phone/Apple sign-in use Supabase Auth. Passwords go directly to the provider over HTTPS and are not saved by Daari. Phone sign-in sends your number to Supabase and its SMS provider. Apple may provide a private relay email. Cloud backup sends saved destination labels, coordinates and alert settings to our Supabase database, protected by per-user access policies. Refresh credentials are saved in this phone’s secure storage. You can restore places on another phone with the same account. Delete your account in Settings to remove its cloud destinations and sign-in identity. Provider backups may retain deleted records under the published retention policy. This is not end-to-end encryption.':'Cloud backup is optional and sends saved destination labels, coordinates and alert settings to your server. Cloud records are encrypted at rest; the server can decrypt them. This is not end-to-end encryption. Private device accounts expire after 30 days. Delete the private cloud account to remove its backup and connected emergency records.'}</Text>
- <Text style={s.body}>Cloud SOS, contact uploads and live sharing have separate opt-ins. Revoking a live link or deleting an account cannot recall messages already delivered through other services.</Text>
- {privacy?link('Full privacy policy',privacy):<Text style={s.body}>A published privacy policy is required before store release. This development build has no policy URL configured.</Text>}
- {support&&link('Support',support)}
+ return <View style={s.card}><Pressable accessibilityRole="button" accessibilityState={{expanded:open}} style={s.button} onPress={()=>setOpen(!open)}><Text style={s.title}>Privacy & data {open?'−':'+'}</Text></Pressable>{open&&<>
+ <Text style={s.body}>• Alarms, saved stops, history & contacts stay on this phone unless you back up places to your account.</Text>
+ <Text style={s.body}>• Live GPS is used only during an active journey or SOS. Online maps, search, and AI only receive the area or text you submit.</Text>
+ <Text style={s.body}>{managedAuthEnabled?'• Sign-in & backups use Supabase Auth/Postgres (not end-to-end encrypted). Deleting your account removes cloud data, not previously sent messages.':'• Cloud backups are optional and off until signed in.'}</Text>
+ {privacy?link('Privacy policy',privacy):<Text style={s.body}>Privacy policy URL not configured in this build.</Text>}
+ {support&&link('Support page',support)}
  {!!error&&<Text accessibilityRole="alert" style={s.body}>{error}</Text>}
  </>}</View>
 }

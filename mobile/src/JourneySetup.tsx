@@ -28,10 +28,9 @@ export function JourneySetup(p:Props){
     </View>
    </View>
    <Text accessibilityRole="header" style={s.heading}>Where are you headed?</Text>
-   <Text style={s.body}>Pick your stop or station. Your phone’s GPS tracks the trip automatically.</Text>
+   <Text style={s.body}>Pick any bus stop, station, or map pin.</Text>
    {button('📍 Choose destination',()=>{tapConfirm();p.onMap()},true,p.busy)}
-   {!!p.savedPlaces?.length&&<View style={s.quickBox}><Text style={s.label}>QUICK PICK · SAVED STOPS</Text><View style={s.row}>{p.savedPlaces.slice(0,4).map(place=><Pressable key={place.id} accessibilityRole="button" disabled={p.busy} onPress={()=>{tapSelection();p.onQuickPlace?.(place)}} style={({pressed})=>[s.quickChip,pressed&&s.pressed]}><Text style={s.quickText}>★ {place.label}</Text></Pressable>)}</View></View>}
-   <Text style={s.body}>Works for stations, bus stops, towns, or any map pin worldwide.</Text>
+   {!!p.savedPlaces?.length&&<View style={s.quickBox}><Text style={s.label}>SAVED STOPS</Text><View style={s.row}>{p.savedPlaces.slice(0,4).map(place=><Pressable key={place.id} accessibilityRole="button" disabled={p.busy} onPress={()=>{tapSelection();p.onQuickPlace?.(place)}} style={({pressed})=>[s.quickChip,pressed&&s.pressed]}><Text style={s.quickText}>★ {place.label}</Text></Pressable>)}</View></View>}
   </>}
   {step===2&&<>
    <Text accessibilityRole="header" style={s.heading}>How far before your destination?</Text>
@@ -42,7 +41,7 @@ export function JourneySetup(p:Props){
    <View accessibilityRole="radiogroup" accessibilityLabel="Alert distance" style={s.row}>{journeyModes[p.mode].radii.map(value=><Pressable key={value} accessibilityRole="radio" accessibilityState={{checked:!custom&&Number(p.radius)===value}} disabled={p.busy} onPress={()=>{tapSelection();setCustom(false);p.onRadius(String(value))}} style={({pressed})=>[s.distance,!custom&&Number(p.radius)===value&&s.current,pressed&&s.pressed]}><Text style={s.link}>{journeyDistance(value)}</Text></Pressable>)}</View>
    {button(custom?'Use preset distances':'Choose another distance',()=>{tapSelection();if(!custom)setCustomKm(distanceValid?String(Number(p.radius)/1000):'');setCustom(!custom)},false,p.busy)}
    {custom&&<><Text style={s.label}>DISTANCE IN KM · 0.5 TO 100</Text><TextInput accessibilityLabel="Custom alert distance in kilometres" keyboardType="decimal-pad" value={customKm} editable={!p.busy} placeholder="e.g. 3.5" onChangeText={text=>{setCustomKm(text);const metres=parseAlertKm(text);p.onRadius(metres===null?'':String(metres))}} style={s.input}/>{!distanceValid&&<Text accessibilityLiveRegion="polite" style={s.error}>Enter a distance from 0.5 to 100 km.</Text>}</>}
-   <View style={s.summaryBox}><Text style={s.summary}>{distanceValid?`Sound + vibration within ${journeyDistance(Number(p.radius))}`:'Choose your alert distance'}</Text><Text style={s.body}>Measured from your phone to your destination in a straight line.</Text></View>
+   <View style={s.summaryBox}><Text style={s.summary}>{distanceValid?`Alert within ${journeyDistance(Number(p.radius))}`:'Choose alert distance'}</Text><Text style={s.body}>Straight-line GPS distance to your stop.</Text></View>
    {button('Next: test my alert',()=>{tapConfirm();go(3)},true,p.busy||!distanceValid||!p.selected)}
    {button('← Change destination',p.onMap,false,p.busy)}
   </>}
@@ -53,7 +52,7 @@ export function JourneySetup(p:Props){
     {button(p.busy?'Please wait…':waiting?`Sound in ${Math.ceil((testAfter-now)/1000)} seconds…`:'Test sound & vibration',()=>{tapConfirm();p.onTested(false);void p.onTest().then(()=>{setTestAfter(Date.now()+5000);setNow(Date.now())}).catch(()=>setTestAfter(0))},true,p.busy||waiting)}
     {!!testAfter&&!waiting&&<View accessibilityLiveRegion="polite" style={s.summaryBox}><Text style={s.summary}>Did you hear or feel it?</Text>{button('Yes, my alert worked',()=>{tapSuccess();p.onTested(true)},true,p.busy)}<Text style={s.body}>No sound? Check phone volume and notification settings, then test again.</Text>{button('Open app settings',()=>void Linking.openSettings(),false,p.busy)}</View>}
    </>:<><Text style={s.success}>✓ Alert tested</Text>{button(p.busy?'Starting…':'Start tracking & alert',()=>{tapSuccess();p.onStart()},true,p.busy||!p.selected||!distanceValid)}</>}
-   <Text style={s.body}>Allow notifications, precise location and background/Always location when asked. Keep your phone on and use a backup alarm.</Text>
+   <Text style={s.body}>Allow Always location & notifications when asked. Keep your phone on and use a backup alarm.</Text>
    {button('← Change alert distance',()=>go(2),false,p.busy)}
    <Pressable accessibilityRole="button" accessibilityState={{expanded:details}} style={s.help} onPress={()=>setDetails(!details)}><Text style={s.link}>Save destination {details?'−':'+'}</Text></Pressable>
    {details&&<><TextInput accessibilityLabel="Destination name" value={p.label} editable={!p.busy} onChangeText={p.onLabel} maxLength={120} style={s.input}/>{button('Save this destination',p.onSave,false,p.busy)}</>}
