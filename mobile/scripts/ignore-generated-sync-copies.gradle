@@ -1,0 +1,17 @@
+allprojects {
+  tasks.withType(JavaCompile).configureEach {
+    doFirst { compileTask ->
+      compileTask.setSource(compileTask.source.filter { f -> !(f.name ==~ /.* [0-9]+\.java/) })
+    }
+  }
+  tasks.configureEach { task ->
+    if (task.name == 'unpackExpoModulesV2Cpp') {
+      doLast {
+        def cmake = new File(project.buildDir, 'expo-modules-v2-cpp/CMakeLists.txt')
+        if (cmake.exists() && !cmake.text.contains('DAARI_IGNORE_SYNC_COPIES')) {
+          cmake.text = cmake.text.replace('add_library(expo-modules-v2 SHARED', '# DAARI_IGNORE_SYNC_COPIES\nlist(FILTER EXPO_MODULES_V2_SOURCES EXCLUDE REGEX " [0-9]+[.]cpp$")\nlist(FILTER EXPO_MODULES_V2_REACT_SOURCES EXCLUDE REGEX " [0-9]+[.]cpp$")\nadd_library(expo-modules-v2 SHARED')
+        }
+      }
+    }
+  }
+}

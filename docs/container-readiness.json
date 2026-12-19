@@ -1,0 +1,16 @@
+{
+  "passed": true,
+  "checks": [
+    "Deployment image available",
+    "HTTP health and startup",
+    "Runs without root privileges",
+    "Public app, support, privacy, deletion and logo resources",
+    "Unconfigured account access is rejected",
+    "Missing operator configuration remains explicit",
+    "Writable private data volume",
+    "Data survives a container restart",
+    "Graceful shutdown"
+  ],
+  "checkedAt": "2026-12-19T12:14:26.707705+00:00",
+  "scope": "Local Docker deployment acceptance; no live provider or store deployment"
+}

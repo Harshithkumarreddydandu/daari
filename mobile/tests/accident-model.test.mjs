@@ -1,0 +1,5 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';import {accidentInitial,accidentSample} from '../src/accident-model.mjs';
+const sample=(s,t,a=1,r=0,speed=0)=>accidentSample(s,{acceleration:a,rotation:r,speed,accuracy:10,locationAt:t},t);
+test('phone drop and braking alone do not produce a possible incident',()=>{let s=sample(accidentInitial(),1000,5,4,0);assert.equal(s.suspected,false);s=sample(accidentInitial(),1000,1,0,20);s=sample(s.state,2000,1,0,0);assert.equal(s.suspected,false)});
+test('multiple signals trigger once, followed by cooldown',()=>{let s=sample(accidentInitial(),1000,1,0,20);s=sample(s.state,2000,5,4,20);assert.equal(s.suspected,false);s=sample(s.state,3000,1,0,0);assert.equal(s.suspected,true);assert.equal(sample(s.state,4000,6,4,0).suspected,false)});
+test('stale location cannot qualify movement',()=>{const s=accidentSample(accidentInitial(),{acceleration:5,rotation:4,speed:20,accuracy:10,locationAt:1},10000);assert.equal(s.state.movingAt,0)});

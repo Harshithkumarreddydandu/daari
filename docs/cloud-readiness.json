@@ -1,0 +1,45 @@
+{
+  "ready": false,
+  "checks": [
+    {
+      "name": "Process health",
+      "ok": true,
+      "detail": "Process response only; this does not establish provider health."
+    },
+    {
+      "name": "Managed account configuration",
+      "ok": false,
+      "detail": "Managed auth and saved-place backup must be configured. No email was sent."
+    },
+    {
+      "name": "Published operator details",
+      "ok": false,
+      "detail": "Operator contact, effective date, retention and managed deletion must be configured; manual policy review is still required."
+    },
+    {
+      "name": "/privacy",
+      "ok": true,
+      "detail": "Public HTML resource with a content security policy."
+    },
+    {
+      "name": "/support",
+      "ok": true,
+      "detail": "Public HTML resource with a content security policy."
+    },
+    {
+      "name": "/delete-account",
+      "ok": true,
+      "detail": "Public HTML resource with a content security policy."
+    },
+    {
+      "name": "Unauthorized account access",
+      "ok": false,
+      "detail": "Account endpoints must reject an unauthenticated request."
+    },
+    {
+      "name": "Authenticated backup access",
+      "ok": false,
+      "detail": "Set DAARI_SMOKE_ACCESS_TOKEN privately to verify a staging account and migration. This check is read-only."
+    }
+  ]
+}

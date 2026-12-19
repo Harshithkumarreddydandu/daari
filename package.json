@@ -1,0 +1,23 @@
+{
+  "name": "daari",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "start": "node build.mjs && node server.mjs",
+    "test": "node --test tests.mjs",
+    "build": "node build.mjs",
+    "test:e2e": "playwright test",
+    "test:api": "node --test backend/*.test.mjs",
+    "build:brand": "node scripts/build-brand.mjs",
+    "check:cloud": "node scripts/check-cloud.mjs",
+    "test:container": "node scripts/test-container.mjs"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.3",
+    "@playwright/test": "^1.66.0",
+    "@resvg/resvg-js": "^2.6.2"
+  },
+  "dependencies": {
+    "leaflet": "^1.9.4"
+  }
+}

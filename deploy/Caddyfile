@@ -1,0 +1,7 @@
+{$DAARI_DOMAIN} {
+  reverse_proxy app:4173
+  header {
+    X-Content-Type-Options nosniff
+    Referrer-Policy no-referrer
+  }
+}

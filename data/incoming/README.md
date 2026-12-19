@@ -1,0 +1,1 @@
+Place original operator GTFS ZIP files here with source URL, operator, coverage, download date, licence/permission and service-date notes. Optional self-hosted OSM extracts can go here too. See ../../docs/FULL-APP-AND-DOWNLOADS.md. Large datasets are not bundled in the app or committed by default.

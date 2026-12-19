@@ -1,0 +1,50 @@
+# Single-instance private beta. The encrypted store requires one process and a durable disk.
+services:
+  - type: web
+    name: daari-cloud
+    runtime: docker
+    plan: starter
+    region: singapore
+    dockerfilePath: ./deploy/Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    numInstances: 1
+    disk:
+      name: daari-private-data
+      mountPath: /app/data/private
+      sizeGB: 1
+    envVars:
+      - key: HOST
+        value: 0.0.0.0
+      - key: PORT
+        value: 4173
+      - key: SAFETY_PUBLIC_ORIGIN
+        sync: false
+      - key: SAFETY_ENCRYPTION_KEY
+        sync: false
+      - key: SAFETY_ENROLLMENT_CODE
+        sync: false
+      - key: AI_TRIP_ENABLED
+        value: "false"
+      - key: OPENAI_TRIP_MODEL
+        value: gpt-6.1-terra
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: AI_DAILY_REQUEST_LIMIT
+        value: "200"
+      - key: DAARI_PHONE_AUTH_ENABLED
+        value: "false"
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_PUBLISHABLE_KEY
+        sync: false
+      - key: SUPABASE_SECRET_KEY
+        sync: false
+      - key: DAARI_OPERATOR_NAME
+        sync: false
+      - key: DAARI_SUPPORT_EMAIL
+        sync: false
+      - key: DAARI_POLICY_EFFECTIVE_DATE
+        sync: false
+      - key: DAARI_BACKUP_RETENTION_NOTICE
+        sync: false

@@ -1,0 +1,86 @@
+{
+  "expo": {
+    "name": "Daari",
+    "slug": "daari-mobile",
+    "version": "0.3.0",
+    "scheme": "daari",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "bundleIdentifier": "com.daari.journey",
+      "supportsTablet": true,
+      "buildNumber": "4",
+      "infoPlist": {
+        "CADisableMinimumFrameDurationOnPhone": true
+      },
+      "usesAppleSignIn": true
+    },
+    "android": {
+      "package": "com.daari.journey",
+      "permissions": [
+        "VIBRATE",
+        "android.permission.CALL_PHONE"
+      ],
+      "blockedPermissions": [
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE"
+      ],
+      "versionCode": 4,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/brand/adaptive-foreground.png",
+        "backgroundColor": "#183f35",
+        "monochromeImage": "./assets/brand/monochrome.png"
+      }
+    },
+    "plugins": [
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Daari uses your GPS for destination alerts and location updates during a consented active SOS.",
+          "locationAlwaysAndWhenInUsePermission": "Daari uses location during an active destination alert or an active SOS, including while the screen is locked. You can stop it in the app.",
+          "isIosBackgroundLocationEnabled": true,
+          "isAndroidBackgroundLocationEnabled": true,
+          "isAndroidForegroundServiceEnabled": true
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#234e43",
+          "enableRemoteNotifications": false,
+          "icon": "./assets/brand/notification.png"
+        }
+      ],
+      "@maplibre/maplibre-react-native",
+      "expo-font",
+      "expo-secure-store",
+      [
+        "expo-sensors",
+        {
+          "motionPermission": "Daari uses motion signals only during opt-in experimental foreground possible-accident monitoring."
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/brand/adaptive-foreground.png",
+          "imageWidth": 200,
+          "resizeMode": "contain",
+          "backgroundColor": "#183f35"
+        }
+      ],
+      "expo-apple-authentication",
+      "expo-web-browser"
+    ],
+    "platforms": [
+      "ios",
+      "android"
+    ],
+    "icon": "./assets/brand/app-icon.png",
+    "extra": {
+      "eas": {
+        "projectId": "046b1837-3340-47a8-acbb-67672dbfa885"
+      }
+    }
+  }
+}

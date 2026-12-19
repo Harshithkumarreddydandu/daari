@@ -1,0 +1,2 @@
+# Local CLI project identifier. Cloud project references are selected with `supabase link`.
+project_id = "daari"

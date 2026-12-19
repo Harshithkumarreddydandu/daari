@@ -1,0 +1,11 @@
+{
+  "source": "GeoNames cities15000",
+  "url": "https://download.geonames.org/export/dump/cities15000.zip",
+  "attribution": "GeoNames \u2014 https://www.geonames.org/",
+  "license": "CC BY 4.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+  "importedAt": "2026-12-18T06:23:33.118195+00:00",
+  "sha256": "06983a085103c092e15be145473b553c245f45624865715d435ab2b5c5752ab4",
+  "records": 3788,
+  "transformations": "India populated places only; ASCII display names; alternate names retained; sorted by population. City centres, not street addresses or transit stops."
+}

@@ -1,0 +1,20 @@
+node_modules/
+.expo/
+android/
+android 2/
+ios/
+builds/
+dist*/
+test-results/
+.env
+.env.*
+!.env.example
+*.log
+*.jks
+*.keystore
+*.p8
+*.p12
+*.mobileprovision
+*.pem
+*service-account*.json
+.DS_Store

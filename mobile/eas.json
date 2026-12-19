@@ -1,0 +1,16 @@
+{
+  "cli": {"version": ">= 16.0.0", "appVersionSource": "remote"},
+  "build": {
+    "development": {"developmentClient": true, "distribution": "internal"},
+    "preview": {"distribution": "internal", "android": {"buildType": "apk"}},
+    "simulator": {"distribution": "internal", "ios": {"simulator": true}},
+    "production": {
+      "autoIncrement": true,
+      "environment": "production",
+      "env": {"DAARI_RELEASE_BUILD": "true"},
+      "android": {"buildType": "app-bundle"},
+      "ios": {"simulator": false}
+    }
+  },
+  "submit": {"production": {}}
+}

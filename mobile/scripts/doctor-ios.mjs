@@ -1,0 +1,12 @@
+import {spawnSync} from 'node:child_process';
+import {existsSync} from 'node:fs';
+const results=[];
+const check=(name,ok,detail,required=true)=>results.push({name,status:ok?'ready':required?'blocked':'pending',detail});
+const [major,minor]=process.versions.node.split('.').map(Number);check('Node.js',major>22||(major===22&&minor>=13),`Current ${process.versions.node}; use Node 22.13 or later.`);
+const version=spawnSync('xcodebuild',['-version'],{encoding:'utf8'});check('Full Xcode',version.status===0,version.status===0?version.stdout.trim():'Install Xcode from the Mac App Store, open it and complete its setup.');
+const selected=spawnSync('xcode-select',['-p'],{encoding:'utf8'});check('Selected developer tools',selected.status===0&&selected.stdout.includes('.app/Contents/Developer'),selected.stdout.trim()||'No developer directory selected.');
+const pods=spawnSync('pod',['--version'],{encoding:'utf8'});check('CocoaPods',pods.status===0,pods.status===0?pods.stdout.trim():'Install CocoaPods before preparing iOS native dependencies.');
+check('Generated iOS project',existsSync(new URL('../ios/Daari.xcodeproj/project.pbxproj',import.meta.url)),'npm run prepare:ios generates the native project and installs pods once Xcode is ready.',false);
+for(const result of results)console.log(`${result.status.toUpperCase()} · ${result.name}: ${result.detail}`);
+console.log('Signing: select your Apple Account team in Xcode. Never paste Apple credentials into chat.');
+process.exitCode=results.some(result=>result.status==='blocked')?1:0;

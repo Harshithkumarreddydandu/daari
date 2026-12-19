@@ -1,0 +1,46 @@
+import React,{useState} from 'react';
+import {Linking,Modal,Platform,Pressable,ScrollView,Share,StyleSheet,Text,View} from 'react-native';
+import {SafeAreaView} from 'react-native-safe-area-context';
+import {Ionicons} from '@expo/vector-icons';
+import {supportChannels,supportReport} from './support-model.mjs';
+const version=require('../app.json').expo.version;
+const channels=supportChannels({email:process.env.EXPO_PUBLIC_DAARI_SUPPORT_EMAIL,phone:process.env.EXPO_PUBLIC_DAARI_SUPPORT_PHONE,url:process.env.EXPO_PUBLIC_DAARI_SUPPORT_URL,privacy:process.env.EXPO_PUBLIC_DAARI_PRIVACY_URL});
+const answers=[
+ ['My alert has no sound','Open app permissions below and allow notifications and precise/background location. Check notification sound, volume, Silent/Focus or Do Not Disturb, and battery restrictions. Return to Journey, test sound and vibration, and start tracking again.'],
+ ['My location or distance looks wrong','Wait for a fresh accurate GPS fix, preferably with a clear view of the sky. Check your selected map pin. Distance is straight line, so it can differ from road or rail distance. An emulator shows a simulated location.'],
+ ['Search or maps are unavailable','Check your internet connection and try a more specific place name with its city or country. You can also select a map point or enter coordinates. An already active GPS arrival alert does not require online map tiles.'],
+ ['How do I recover my account or places?','Use Forgot password or email code on the account screen. On a new phone, sign in to the same account and restore your saved places in Settings. Only places you explicitly backed up can be restored. Never share login or recovery codes with support.'],
+ ['How do I remove my data?','Remove saved places and clear journey history in their tabs. Manage local contacts and emergency data in SOS. Use Delete account in account settings to remove the connected cloud account. Uninstalling alone does not delete cloud backups.'],
+ ['Can support send emergency help?','App support is for product and account questions. For urgent help, use SOS or your local emergency calling service. Opening a message or phone app does not confirm delivery or dispatch.']
+];
+export function SupportCenter({onGuide,onEmergency}:{onGuide:()=>void,onEmergency:()=>void}){
+ const [visible,setVisible]=useState(false),[expanded,setExpanded]=useState<number|null>(null),[status,setStatus]=useState('');
+ const open=async(url:string)=>{try{await Linking.openURL(url);setStatus('')}catch{setStatus('Could not open this app or page. You can use the contact details shown here.')}};
+ const close=()=>{setVisible(false);setStatus('')};
+ const report=()=>{const message=supportReport({version,platform:Platform.OS,os:String(Platform.Version)});Share.share({title:'Daari support request',message}).catch(()=>setStatus('Could not open sharing. Try the support email or support page.'))};
+ return <>
+  <Pressable accessibilityRole="button" accessibilityLabel="Open help and support" style={s.footer} onPress={()=>setVisible(true)}><View style={s.footerIcon}><Ionicons name="headset-outline" size={22} color="#183f35"/></View><View style={s.grow}><Text style={s.footerTitle}>Help & support</Text><Text style={s.small}>Guides, troubleshooting & contact</Text></View><Ionicons name="chevron-forward" size={18} color="#52695c"/></Pressable>
+  <Modal visible={visible} animationType="slide" onRequestClose={close}><SafeAreaView style={s.safe}>
+   <View style={s.header}><View style={s.grow}><Text style={s.eyebrow}>DAARI CARE</Text><Text accessibilityRole="header" style={s.title}>How can we help?</Text></View><Pressable accessibilityRole="button" accessibilityLabel="Close help and support" style={s.close} onPress={close}><Ionicons name="close" size={25} color="#183f35"/></Pressable></View>
+   <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
+    <View style={s.hero}><Text style={s.heroTitle}>A little help along the way.</Text><Text style={s.heroBody}>Find an answer, review your setup or get in touch about Daari.</Text><Pressable accessibilityRole="button" style={s.primary} onPress={()=>{close();onGuide()}}><Text style={s.primaryText}>User guide · English / తెలుగు</Text></Pressable></View>
+    <Text accessibilityRole="header" style={s.section}>Quick answers</Text>
+    <View style={s.card}>{answers.map(([title,body],index)=><View key={title} style={s.answer}><Pressable accessibilityRole="button" accessibilityState={{expanded:expanded===index}} style={s.question} onPress={()=>setExpanded(expanded===index?null:index)}><Text style={s.questionText}>{title}</Text><Ionicons name={expanded===index?'remove':'add'} size={20} color="#183f35"/></Pressable>{expanded===index&&<Text style={s.body}>{body}</Text>}</View>)}</View>
+    <Pressable accessibilityRole="button" style={s.action} onPress={()=>void Linking.openSettings().catch(()=>setStatus('Open Daari permissions from your phone settings.'))}><Ionicons name="options-outline" size={22} color="#183f35"/><Text style={s.actionText}>Open app permissions</Text></Pressable>
+    <Text accessibilityRole="header" style={s.section}>Contact support</Text>
+    <View style={s.card}>
+     {channels.phone?<Pressable accessibilityRole="link" accessibilityLabel={`Call Daari support ${channels.phone}`} style={s.action} onPress={()=>void open('tel:'+channels.phone)}><Ionicons name="call-outline" size={22} color="#183f35"/><View style={s.grow}><Text style={s.actionText}>Support number</Text><Text selectable style={s.body}>{channels.phone}</Text></View></Pressable>:<Text style={s.body}>A telephone support line has not been published for this build.</Text>}
+     {channels.email&&<Pressable accessibilityRole="link" style={s.action} onPress={()=>void open('mailto:'+channels.email+'?subject='+encodeURIComponent('Daari support · v'+version))}><Ionicons name="mail-outline" size={22} color="#183f35"/><View style={s.grow}><Text style={s.actionText}>Email support</Text><Text selectable style={s.body}>{channels.email}</Text></View></Pressable>}
+     {channels.url&&<Pressable accessibilityRole="link" style={s.action} onPress={()=>void open(channels.url!)}><Ionicons name="globe-outline" size={22} color="#183f35"/><Text style={s.actionText}>Visit support page ↗</Text></Pressable>}
+     {!channels.email&&!channels.url&&<Text style={s.body}>Direct support is not connected yet. The guides and troubleshooting above are available on this phone.</Text>}
+     <Pressable accessibilityRole="button" style={s.action} onPress={report}><Ionicons name="document-text-outline" size={22} color="#183f35"/><Text style={s.actionText}>Prepare an issue report</Text></Pressable><Text style={s.small}>Opens a draft in your chosen app. Only app version and OS are prefilled; review and send it yourself.</Text>
+    </View>
+    <Pressable accessibilityRole="button" style={s.action} onPress={()=>{close();onEmergency()}}><Ionicons name="medkit-outline" size={22} color="#9c302b"/><Text style={s.actionText}>Open SOS & trusted contacts</Text></Pressable>
+    {channels.privacy&&<Pressable accessibilityRole="link" style={s.action} onPress={()=>void open(channels.privacy!)}><Ionicons name="shield-checkmark-outline" size={22} color="#183f35"/><Text style={s.actionText}>Privacy policy ↗</Text></Pressable>}
+    {!!status&&<Text accessibilityRole="alert" style={s.body}>{status}</Text>}
+    <Text style={s.about}>Daari · Version {version}{'\n'}Made for a more considered journey.</Text>
+   </ScrollView>
+  </SafeAreaView></Modal>
+ </>;
+}
+const s=StyleSheet.create({safe:{flex:1,backgroundColor:'#f5f6ef'},grow:{flex:1},footer:{flexDirection:'row',alignItems:'center',gap:12,padding:16,borderRadius:20,borderWidth:1,borderColor:'#d7dfd2',marginTop:16,backgroundColor:'#fafbf6'},footerIcon:{padding:10,borderRadius:15,backgroundColor:'#e8efde'},footerTitle:{fontSize:16,fontWeight:'700',color:'#183f35'},small:{fontSize:13,lineHeight:20,color:'#52695c'},header:{flexDirection:'row',alignItems:'center',padding:20,gap:12},eyebrow:{fontSize:11,fontWeight:'700',letterSpacing:2,color:'#52695c',marginBottom:6},title:{fontSize:28,fontWeight:'700',color:'#183f35'},close:{minHeight:48,minWidth:48,justifyContent:'center',alignItems:'center',borderRadius:24,backgroundColor:'#e8efde'},content:{padding:20,paddingTop:0,paddingBottom:40,gap:16},hero:{padding:22,borderRadius:24,backgroundColor:'#183f35',gap:14},heroTitle:{fontSize:26,lineHeight:33,fontWeight:'700',color:'#fff'},heroBody:{fontSize:15,lineHeight:23,color:'#e3eddf'},primary:{minHeight:50,padding:14,borderRadius:14,backgroundColor:'#ddf5a1',justifyContent:'center'},primaryText:{fontSize:15,fontWeight:'700',color:'#183f35'},section:{fontSize:20,fontWeight:'700',color:'#183f35',marginTop:6},card:{padding:16,borderRadius:22,backgroundColor:'#fff',gap:12},answer:{borderBottomWidth:1,borderBottomColor:'#edf0e9',paddingBottom:8},question:{flexDirection:'row',gap:14,alignItems:'center',minHeight:54},questionText:{flex:1,fontSize:16,lineHeight:23,fontWeight:'600',color:'#183f35'},body:{fontSize:14,lineHeight:23,color:'#40594c'},action:{flexDirection:'row',alignItems:'center',gap:12,minHeight:52,paddingVertical:10},actionText:{flexShrink:1,fontSize:16,lineHeight:23,fontWeight:'600',color:'#183f35'},about:{fontSize:12,lineHeight:21,color:'#52695c',textAlign:'center',paddingTop:12}});

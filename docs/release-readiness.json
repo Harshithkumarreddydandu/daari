@@ -1,0 +1,50 @@
+{
+  "ready": false,
+  "checks": [
+    {
+      "name": "Node runtime",
+      "ok": true,
+      "detail": "Use Node 22.13 or newer for Expo builds."
+    },
+    {
+      "name": "Production app configuration",
+      "ok": false,
+      "detail": "Release configuration missing: EXPO_PUBLIC_DAARI_API_URL, EXPO_PUBLIC_DAARI_SEARCH_URL, EXPO_PUBLIC_MAP_TILE_URL, EXPO_PUBLIC_MAP_ATTRIBUTION, EXPO_PUBLIC_DAARI_PRIVACY_URL, EXPO_PUBLIC_DAARI_SUPPORT_URL"
+    },
+    {
+      "name": "DAARI_ANDROID_DEVICE_TESTED",
+      "ok": false,
+      "detail": "Set only after collecting and reviewing evidence; see docs/AI-CLOUD-RELEASE.md."
+    },
+    {
+      "name": "DAARI_IOS_DEVICE_TESTED",
+      "ok": false,
+      "detail": "Set only after collecting and reviewing evidence; see docs/AI-CLOUD-RELEASE.md."
+    },
+    {
+      "name": "DAARI_PRIVACY_REVIEWED",
+      "ok": false,
+      "detail": "Set only after collecting and reviewing evidence; see docs/AI-CLOUD-RELEASE.md."
+    },
+    {
+      "name": "DAARI_STORE_ACCOUNTS_READY",
+      "ok": false,
+      "detail": "Set only after collecting and reviewing evidence; see docs/AI-CLOUD-RELEASE.md."
+    },
+    {
+      "name": "DAARI_CLOUD_DEPLOYED",
+      "ok": false,
+      "detail": "Set only after collecting and reviewing evidence; see docs/AI-CLOUD-RELEASE.md."
+    },
+    {
+      "name": "DAARI_AI_EVALUATED",
+      "ok": false,
+      "detail": "Set only after collecting and reviewing evidence; see docs/AI-CLOUD-RELEASE.md."
+    },
+    {
+      "name": "DAARI_PUBLIC_AUTH_READY",
+      "ok": false,
+      "detail": "Set only after collecting and reviewing evidence; see docs/AI-CLOUD-RELEASE.md."
+    }
+  ]
+}

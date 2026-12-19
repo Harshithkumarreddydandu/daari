@@ -1,0 +1,16 @@
+import {readFile,writeFile,mkdir,copyFile} from 'node:fs/promises';
+import {Script} from 'node:vm';
+import {createHash} from 'node:crypto';
+await mkdir(new URL('./vendor/',import.meta.url),{recursive:true});
+for(const [source,target] of [['dist/leaflet.js','leaflet.js'],['dist/leaflet.css','leaflet.css'],['LICENSE','leaflet-LICENSE.txt']])await copyFile(new URL('./node_modules/leaflet/'+source,import.meta.url),new URL('./vendor/'+target,import.meta.url));
+const read=name=>readFile(new URL(name,import.meta.url),'utf8');
+const modules=await Promise.all(['place-search.mjs','route.mjs','storage.mjs','app.js','india-map.js','community.js','mobile/src/emergency-model.mjs','emergency.js','safety-cloud.js','travel-ui.js'].map(read));
+const placeData=JSON.parse(await read('data/india-places.json'));
+const bundle='(()=>{\nconst indiaPlaces='+JSON.stringify(placeData)+';\n'+modules.map(source=>source.replace(/^import .*?;\n/gm,'').replace(/^export /gm,'')).join('\n')+'\n})();\n';
+new Script(bundle,{filename:'bundle.js'});
+await writeFile(new URL('./bundle.js',import.meta.url),bundle);
+const assets=await Promise.all(['index.html','user-manual.html','docs/USER-MANUAL.md','style.css','manifest.webmanifest','sw-template.js','icons/icon.svg','icons/icon-192.png','icons/icon-512.png','icons/icon-maskable-512.png','icons/hero-journey.jpg','vendor/leaflet.js','vendor/leaflet.css','vendor/leaflet-LICENSE.txt'].map(name=>readFile(new URL(name,import.meta.url))));
+const hash=createHash('sha256').update(bundle);for(const asset of assets)hash.update(asset);
+const version=hash.digest('hex').slice(0,12);
+await writeFile(new URL('./sw.js',import.meta.url),(await read('sw-template.js')).replace('__VERSION__',version));
+console.log(`Built sample app and offline cache ${version}`);
