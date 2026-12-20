@@ -389,12 +389,22 @@ function emergencyParse(raw){
  const empty=emergencyDefaults();try{const v=JSON.parse(raw||'null');if(!v||typeof v!=='object')return empty;const contacts=emergencyContacts(v.contacts||[]);const incidents=Array.isArray(v.incidents)?v.incidents.filter(i=>i&&typeof i.id==='string'&&/^[\w-]{1,80}$/.test(i.id)&&['manual','medical','accident','unsafe','possible-accident'].includes(i.type)&&Number.isFinite(i.createdAt)&&i.createdAt>0&&Number.isFinite(i.deadline)&&i.deadline>=i.createdAt&&i.deadline-i.createdAt<=60000&&['countdown','activated','cancelled','resolved'].includes(i.status)&&Array.isArray(i.events)).slice(0,20).map(i=>({...i,location:i.location?emergencyLocation({coords:i.location,timestamp:i.location.timestamp}):null,events:i.events.filter(e=>e&&Number.isFinite(e.at)&&typeof e.status==='string').slice(0,10)})):[];return {contacts,profile:emergencyProfile(v.profile),incidents}}catch{return empty}
 }
 
-/** Reserve one contact-call attempt before opening a phone activity. Never retry silently. */
-function reserveEmergencyCall(state,id,now=Date.now()){
+function emergencyCallCandidate(state,id,now){
  const incident=state.incidents.find(i=>i.id===id);
  const contact=state.contacts.find(c=>c.primary)||state.contacts[0];
- if(!state.profile.autoCallPrimary||!contact||incident?.status!=='activated'||now-incident.deadline>120000||incident.events.some(e=>e.status==='contact-call-reserved'))return {state,contact:null};
+ if(!state.profile.autoCallPrimary||!contact||incident?.status!=='activated'||!Number.isFinite(now)||!Number.isFinite(incident.deadline)||now<incident.deadline||now-incident.deadline>120000)return null;
+ return contact;
+}
+/** Reserve one contact-call attempt before opening a phone activity. Never retry silently. */
+function reserveEmergencyCall(state,id,now=Date.now()){
+ const contact=emergencyCallCandidate(state,id,now),incident=state.incidents.find(i=>i.id===id);
+ if(!contact||incident.events.some(e=>e.status==='contact-call-reserved'))return {state,contact:null};
  return {contact,state:{...state,incidents:state.incidents.map(i=>i.id===id?{...i,events:[...i.events,{at:now,status:'contact-call-reserved'}]}:i)}};
+}
+/** Recheck consent, current primary contact and incident after asynchronous native permission checks. */
+function reservedEmergencyCallContact(state,id,phone,now=Date.now()){
+ const contact=emergencyCallCandidate(state,id,now),incident=state.incidents.find(i=>i.id===id);
+ return contact&&contact.phone===phone&&incident.events.some(e=>e.status==='contact-call-reserved')?contact:null;
 }
 
 const emergencyDialog=document.querySelector('#emergency-dialog');

@@ -39,3 +39,27 @@ test('legacy profiles never opt into phone calls and explicit preference survive
  const state={...emergencyDefaults(),profile:{...emergencyDefaults().profile,autoCallPrimary:true}};
  assert.equal(emergencyParse(JSON.stringify(state)).profile.autoCallPrimary,true);
 });
+
+test('automatic calls reject future deadlines and invalid clocks',async()=>{
+ const {reserveEmergencyCall}=await import('../src/emergency-model.mjs');
+ const countdown=emergencyCreate('clock','possible-accident',30,1000);
+ const state={...emergencyDefaults(),profile:{...emergencyDefaults().profile,autoCallPrimary:true},contacts:emergencyContacts([{id:'a',phone:'+12025550123'}]),incidents:[emergencyTransition(countdown,'activate',31000)]};
+ for(const now of [NaN,Infinity,-Infinity,30000])assert.equal(reserveEmergencyCall(state,'clock',now).contact,null);
+ assert.ok(reserveEmergencyCall(state,'clock',31000).contact);
+});
+
+test('call handoff rechecks cancellation, consent, primary contact and reservation after native awaits',async()=>{
+ const {reserveEmergencyCall,reservedEmergencyCallContact}=await import('../src/emergency-model.mjs');
+ const incident=emergencyTransition(emergencyCreate('handoff','possible-accident',30,1000),'activate',31000);
+ const contacts=emergencyContacts([{id:'a',phone:'+12025550123',primary:true},{id:'b',phone:'+12025550124'}]);
+ const original={...emergencyDefaults(),profile:{...emergencyDefaults().profile,autoCallPrimary:true},contacts,incidents:[incident]};
+ assert.equal(reservedEmergencyCallContact(original,'handoff',contacts[0].phone,31000),null);
+ const state=reserveEmergencyCall(original,'handoff',31000).state;
+ assert.equal(reservedEmergencyCallContact(state,'handoff',contacts[0].phone,31001).id,'a');
+ assert.equal(reservedEmergencyCallContact({...state,profile:{...state.profile,autoCallPrimary:false}},'handoff',contacts[0].phone,31001),null);
+ assert.equal(reservedEmergencyCallContact({...state,incidents:[emergencyTransition(state.incidents[0],'resolve',31001)]},'handoff',contacts[0].phone,31001),null);
+ const changed={...state,contacts:contacts.map(c=>({...c,primary:c.id==='b'}))};
+ assert.equal(reservedEmergencyCallContact(changed,'handoff',contacts[0].phone,31001),null);
+ assert.equal(reservedEmergencyCallContact(state,'handoff',contacts[0].phone,200000),null);
+ assert.equal(reservedEmergencyCallContact(state,'missing',contacts[0].phone,31001),null);
+});

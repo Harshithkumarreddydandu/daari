@@ -1,4 +1,4 @@
-const CACHE='daari-shell-b0de5807ebbf';
+const CACHE='daari-shell-9ad4c5134aec';
 const ASSETS=['./','./index.html','./user-manual.html','./docs/USER-MANUAL.md','./style.css','./bundle.js','./manifest.webmanifest','./icons/icon.svg','./icons/icon-192.png','./icons/icon-512.png','./icons/icon-maskable-512.png','./icons/hero-journey.jpg','./vendor/leaflet.js','./vendor/leaflet.css','./vendor/leaflet-LICENSE.txt'];
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(ASSETS))));
 self.addEventListener('activate',event=>event.waitUntil(

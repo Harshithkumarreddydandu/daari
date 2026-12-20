@@ -17,7 +17,7 @@ import {startEmergencyTracking,stopEmergencyTracking} from './emergency-backgrou
 import {HospitalDirectory} from './TravelHelp';
 import {HospitalHelp} from './HospitalHelp';
 import {readEmergency,updateEmergency} from './emergency-storage';
-import {reserveEmergencyCall,emergencyDefaults,emergencyContacts,emergencyProfile,emergencyCreate,emergencyTransition,emergencyLocation,emergencyText} from './emergency-model.mjs';
+import {reservedEmergencyCallContact,reserveEmergencyCall,emergencyDefaults,emergencyContacts,emergencyProfile,emergencyCreate,emergencyTransition,emergencyLocation,emergencyText} from './emergency-model.mjs';
 import type {EmergencyIncident,EmergencyProfile,EmergencyContact} from './emergency-model.mjs';
 import {withTimeout} from './async-operation.mjs';
 import {safetyOrigin,safetyApi,escalatePossibleAccident} from './safety-api';
@@ -46,7 +46,7 @@ export function Emergency({onSetupContact}:{onSetupContact?:()=>void}){
  useEffect(()=>{
   if(incident?.status!=='activated'||!data.profile.autoCallPrimary||incident.events.some(e=>e.status==='contact-call-reserved')||Date.now()-incident.deadline>120000||AppState.currentState!=='active')return;
   let contact:EmergencyContact|null=null;
-  void updateEmergency(s=>{const reserved=reserveEmergencyCall(s,incident.id);contact=reserved.contact;return reserved.state}).then(async()=>{if(!contact)return;const current=await readEmergency();if(!current.profile.autoCallPrimary||!current.incidents.some(i=>i.id===incident.id&&i.status==='activated')||!current.contacts.some(c=>c.phone===contact!.phone))return;setStatus('Opening the primary contact call. This does not confirm pickup.');try{await callPrimaryContact(contact.phone)}catch(e){setStatus(e instanceof Error?e.message:'Call could not start. Tap Call contact.')}}).catch(()=>setStatus('Could not prepare contact call. Use the call button.'));
+  void updateEmergency(s=>{const reserved=reserveEmergencyCall(s,incident.id);contact=reserved.contact;return reserved.state}).then(async()=>{if(!contact)return;const current=await readEmergency();if(!current.profile.autoCallPrimary||!current.incidents.some(i=>i.id===incident.id&&i.status==='activated')||!current.contacts.some(c=>c.phone===contact!.phone))return;setStatus('Opening the primary contact call. This does not confirm pickup.');try{await callPrimaryContact(contact.phone,async()=>!!reservedEmergencyCallContact(await readEmergency(),incident.id,contact!.phone))}catch(e){setStatus(e instanceof Error?e.message:'Call could not start. Tap Call contact.')}}).catch(()=>setStatus('Could not prepare contact call. Use the call button.'));
  },[clock,incident?.id,incident?.status]);
  useEffect(()=>{if(incident&&!customMessage.current)setMessage(emergencyText(incident,data.profile,Date.now(),language))},[incident?.id,incident?.location?.timestamp,data.profile.shareLocation,data.profile.shareMedical,language]);
  async function closeIncident(){
@@ -148,7 +148,7 @@ export function Emergency({onSetupContact}:{onSetupContact?:()=>void}){
   </>}
   </View>
   <View style={{display:helpView==='nearby'?'flex':'none'}}><NearbyEmergencyHelp autoSearch={incident?.status==='activated'&&data.profile.shareLocation} incident={incident||null} profile={data.profile} clock={clock} language={language} onResults={setNearbyPlaces} onStatus={setStatus}/></View>
-  <View style={{display:helpView==='monitor'?'flex':'none'}}><AccidentMonitor/></View>
+  <View style={{display:helpView==='monitor'?'flex':'none'}}><AccidentMonitor onOpenContacts={()=>{setHelpView('sos');setSection('contacts')}}/></View>
     <View style={{display:helpView==='vehicle'?'flex':'none'}}><VehicleConnection/></View>
   {!!status&&<Text accessibilityLiveRegion="polite" style={styles.body}>{status}</Text>}
  </View>
