@@ -5,7 +5,8 @@ import {Camera,GeoJSONSource,Layer,Map,ViewAnnotation} from '@maplibre/maplibre-
 import type {CameraRef,LngLatBounds} from '@maplibre/maplibre-react-native';
 import type {LocationObject} from 'expo-location';
 import type {Alarm} from './alarm-engine.mjs';
-import {BlueDot} from './BlueDot';
+import {LivePositionLayers} from './LivePositionLayers';
+import {followLocationTarget,liveMapPosition} from './live-map-model.mjs';
 import {tapSelection} from './motion';
 import {journeyDistance,journeyMode} from './journey-options.mjs';
 import {trustworthyLocation} from './location-model.mjs';
@@ -25,6 +26,7 @@ type RouteState={
 type Props={
  alarm:Alarm;
  currentFix:LocationObject|null;
+ onLocate?:()=>void;
 };
 
 function computeBounds(alarm:Alarm,fix:LocationObject|null,route:RouteState|null):LngLatBounds{
@@ -41,10 +43,13 @@ function computeBounds(alarm:Alarm,fix:LocationObject|null,route:RouteState|null
  return [Math.max(-180,west-padLng),Math.max(-90,south-padLat),Math.min(180,east+padLng),Math.min(90,north+padLat)];
 }
 
-export function LiveJourneyMap({alarm,currentFix}:Props){
+export function LiveJourneyMap({alarm,currentFix,onLocate}:Props){
  const mode=journeyMode(alarm.travelMode);
  const isTrain=mode==='train';
  const [open,setOpen]=useState(true);
+ const [now,setNow]=useState(Date.now());
+ const [mapReady,setMapReady]=useState(false);
+ const [following,setFollowing]=useState(false);
  const [mapStatus,setMapStatus]=useState('Loading map…');
  const [routingCapable,setRoutingCapable]=useState<boolean|null>(isTrain?false:null);
  const [route,setRoute]=useState<RouteState|null>(null);
@@ -52,13 +57,18 @@ export function LiveJourneyMap({alarm,currentFix}:Props){
  const [routeNotice,setRouteNotice]=useState('');
  const camera=useRef<CameraRef>(null);
  const fittedOnce=useRef(false);
+ const prevFollow=useRef<{latitude:number,longitude:number}|null>(null);
  const offRouteCount=useRef(0);
  const lastAttemptAt=useRef(0);
  const alive=useRef(true);
+ useEffect(()=>{const timer=setInterval(()=>setNow(Date.now()),2000);return()=>clearInterval(timer)},[]);
 
  useEffect(()=>{
   alive.current=true;
   fittedOnce.current=false;
+  setMapReady(false);
+  setFollowing(false);
+  prevFollow.current=null;
   offRouteCount.current=0;
   lastAttemptAt.current=0;
   setRoute(null);
@@ -120,18 +130,37 @@ export function LiveJourneyMap({alarm,currentFix}:Props){
   }
  },[currentFix?.timestamp,routingCapable,isTrain,alarm.id]);
 
- const freshUser=trustworthyLocation(currentFix);
+ const freshPos=liveMapPosition(currentFix,now);
+ const freshUser=!!freshPos;
  const zoneGeoJSON=useMemo(()=>destinationCirclePolygon(alarm.destination,alarm.radiusMeters),[alarm.destination.latitude,alarm.destination.longitude,alarm.radiusMeters]);
  const routeGeoJSON=useMemo(()=>route?{type:'Feature' as const,properties:{},geometry:{type:'LineString' as const,coordinates:route.coordinates}}:null,[route]);
- const straightGeoJSON=useMemo(()=>freshUser?{type:'Feature' as const,properties:{},geometry:{type:'LineString' as const,coordinates:[[currentFix!.coords.longitude,currentFix!.coords.latitude],[alarm.destination.longitude,alarm.destination.latitude]]}}:null,[freshUser,currentFix?.coords.latitude,currentFix?.coords.longitude,alarm.destination.latitude,alarm.destination.longitude]);
+ const straightGeoJSON=useMemo(()=>freshPos?{type:'Feature' as const,properties:{},geometry:{type:'LineString' as const,coordinates:[freshPos.coordinate,[alarm.destination.longitude,alarm.destination.latitude]]}}:null,[freshPos?.point.latitude,freshPos?.point.longitude,alarm.destination.latitude,alarm.destination.longitude]);
  const bounds=useMemo(()=>computeBounds(alarm,currentFix,route),[alarm,currentFix,route]);
 
  useEffect(()=>{
-  if(open&&freshUser&&!fittedOnce.current){
+  if(open&&freshUser&&!fittedOnce.current&&!following){
    fittedOnce.current=true;
    camera.current?.fitBounds(bounds,{padding:{top:36,right:36,bottom:36,left:36},duration:400});
   }
- },[open,freshUser,bounds]);
+ },[open,freshUser,bounds,following]);
+
+ useEffect(()=>{
+  if(!open)return;
+  const target=followLocationTarget(currentFix,{enabled:following,ready:mapReady,previous:prevFollow.current});
+  if(!target)return;
+  camera.current?.easeTo({...target,duration:700});
+  prevFollow.current=target.point;
+ },[open,currentFix?.timestamp,currentFix?.coords.latitude,currentFix?.coords.longitude,following,mapReady]);
+
+ function followMe(){
+  tapSelection();
+  onLocate?.();
+  const p=liveMapPosition(currentFix,Date.now());
+  prevFollow.current=p?p.point:null;
+  fittedOnce.current=true;
+  setFollowing(true);
+  if(p&&mapReady){camera.current?.easeTo({center:p.coordinate,zoom:15,bearing:0,duration:500})}
+ }
 
  const zoneText=journeyDistance(alarm.radiusMeters);
  return <View style={s.box}>
@@ -142,8 +171,9 @@ export function LiveJourneyMap({alarm,currentFix}:Props){
   {open&&<>
    <View style={s.mapFrame}>
     <Map style={s.map} mapStyle={mapStyle} androidView="texture" attribution scaleBar touchPitch={false}
-     onDidFinishLoadingMap={()=>setMapStatus('Live map ready')}
-     onDidFailLoadingMap={()=>setMapStatus('Map tiles need internet. Your GPS destination alert still works.')}>
+     onDidFinishLoadingMap={()=>{setMapReady(true);setMapStatus('Live map ready')}}
+     onDidFailLoadingMap={()=>setMapStatus('Map tiles need internet. Your GPS destination alert still works.')}
+     onRegionWillChange={event=>{if(event.nativeEvent.userInteraction)setFollowing(false)}}>
      <Camera ref={camera} initialViewState={{bounds,padding:{top:36,right:36,bottom:36,left:36}}} minZoom={2} maxZoom={19}/>
      {zoneGeoJSON&&<GeoJSONSource id="daari-alert-zone" data={zoneGeoJSON}>
       <Layer id="daari-zone-fill" type="fill" paint={{'fill-color':'#d5b468','fill-opacity':0.22}}/>
@@ -158,14 +188,15 @@ export function LiveJourneyMap({alarm,currentFix}:Props){
      <ViewAnnotation id="live-destination" lngLat={[alarm.destination.longitude,alarm.destination.latitude]}>
       <View style={s.destPin}/>
      </ViewAnnotation>
-     {freshUser&&<ViewAnnotation id="live-user" lngLat={[currentFix!.coords.longitude,currentFix!.coords.latitude]}>
-      <BlueDot size={16}/>
-     </ViewAnnotation>}
+     <LivePositionLayers fix={currentFix} now={now} id={`journey-${alarm.id}`}/>
     </Map>
     <View style={s.liveBadge}>
      <View style={[s.liveDot,freshUser?s.liveDotOn:s.liveDotWait]}/>
-     <Text style={s.liveBadgeText}>{freshUser?'LIVE GPS':'FINDING GPS'}</Text>
+     <Text style={s.liveBadgeText}>{freshUser?(following?'FOLLOWING':'LIVE GPS'):'FINDING GPS'}</Text>
     </View>
+    <Pressable accessibilityRole="button" accessibilityLabel="Follow my live location" accessibilityState={{selected:following}} style={({pressed})=>[s.locateFab,following&&s.locateFabActive,pressed&&s.pressed]} onPress={followMe}>
+     <Ionicons name={following?'navigate':'locate'} size={21} color={following?'#ffffff':'#2563eb'}/>
+    </Pressable>
     <Pressable accessibilityRole="link" accessibilityLabel="OpenStreetMap attribution" style={s.attribution} onPress={()=>void Linking.openURL('https://www.openstreetmap.org/copyright')}>
      <Text style={s.attributionText}>{mapTileAttribution}</Text>
     </Pressable>
@@ -177,14 +208,14 @@ export function LiveJourneyMap({alarm,currentFix}:Props){
     {!!route&&<View style={s.legendChip}><View style={s.legendRoadLine}/><Text style={s.legendItem}>Road route</Text></View>}
    </View>
    <View style={s.controls}>
-    <Pressable accessibilityRole="button" style={s.smallBtn} onPress={()=>{tapSelection();camera.current?.fitBounds(bounds,{padding:{top:36,right:36,bottom:36,left:36},duration:400})}}>
+    <Pressable accessibilityRole="button" style={s.smallBtn} onPress={()=>{tapSelection();setFollowing(false);camera.current?.fitBounds(bounds,{padding:{top:36,right:36,bottom:36,left:36},duration:400})}}>
      <Ionicons name="scan-outline" size={15} color="#183f35"/>
      <Text style={s.smallText}>Fit route</Text>
     </Pressable>
-    {freshUser&&<Pressable accessibilityRole="button" style={s.smallBtn} onPress={()=>{tapSelection();camera.current?.easeTo({center:[currentFix!.coords.longitude,currentFix!.coords.latitude],zoom:15,duration:400})}}>
-     <Ionicons name="locate" size={15} color="#2563eb"/>
-     <Text style={s.smallText}>My location</Text>
-    </Pressable>}
+    <Pressable accessibilityRole="button" style={[s.smallBtn,following&&s.smallBtnActive]} onPress={followMe}>
+     <Ionicons name={following?'navigate':'locate'} size={15} color={following?'#ffffff':'#2563eb'}/>
+     <Text style={[s.smallText,following&&s.smallTextActive]}>{following?'Following me':'Follow me'}</Text>
+    </Pressable>
     {!isTrain&&routingCapable===true&&<Pressable accessibilityRole="button" disabled={rerouting||!freshUser} style={[s.smallBtn,(rerouting||!freshUser)&&s.disabled]} onPress={()=>void fetchRoadRoute('manual')}>
      <Ionicons name="refresh" size={15} color="#183f35"/>
      <Text style={s.smallText}>{rerouting?'Re-routing…':'Re-route'}</Text>
@@ -211,6 +242,9 @@ const s=StyleSheet.create({
  liveDotWait:{backgroundColor:'#fbbf24'},
  liveBadgeText:{fontSize:10,fontWeight:'700',letterSpacing:0.9,color:'#f3f6f1'},
  destPin:{width:20,height:20,borderRadius:10,backgroundColor:'#d5b468',borderWidth:4,borderColor:'#183f35'},
+ locateFab:{position:'absolute',right:12,bottom:30,width:46,height:46,borderRadius:23,backgroundColor:'#ffffff',alignItems:'center',justifyContent:'center',borderWidth:1,borderColor:'#d5e3fb',elevation:4,shadowColor:'#183f35',shadowOffset:{width:0,height:2},shadowOpacity:0.18,shadowRadius:5},
+ locateFabActive:{backgroundColor:'#2563eb',borderColor:'#2563eb'},
+ pressed:{transform:[{scale:0.95}]},
  attribution:{position:'absolute',bottom:4,right:4,backgroundColor:'#ffffffed',paddingHorizontal:6,paddingVertical:3,borderRadius:4},
  attributionText:{fontSize:10,color:'#234e43'},
  legendRow:{flexDirection:'row',flexWrap:'wrap',gap:12,alignItems:'center'},
@@ -222,7 +256,9 @@ const s=StyleSheet.create({
  legendItem:{fontSize:12,fontWeight:'600',color:'#40594c'},
  controls:{flexDirection:'row',gap:8,flexWrap:'wrap'},
  smallBtn:{flexDirection:'row',alignItems:'center',gap:6,paddingHorizontal:13,paddingVertical:10,minHeight:42,borderRadius:11,borderWidth:1,borderColor:'#cfdbc4',backgroundColor:'#fafbf7',justifyContent:'center'},
+ smallBtnActive:{backgroundColor:'#2563eb',borderColor:'#2563eb'},
  smallText:{color:'#183f35',fontWeight:'600',fontSize:13},
+ smallTextActive:{color:'#ffffff'},
  disabled:{opacity:0.5},
  note:{fontSize:13,lineHeight:19,color:'#526349'},
  notice:{fontSize:13,lineHeight:19,color:'#183f35',fontWeight:'600'}

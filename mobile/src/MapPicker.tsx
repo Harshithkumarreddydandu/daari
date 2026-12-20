@@ -7,7 +7,8 @@ import type { CameraRef } from '@maplibre/maplibre-react-native';
 import * as Location from 'expo-location';
 import type { LocationObject } from 'expo-location';
 import { validPoint } from './alarm-engine.mjs';
-import { BlueDot } from './BlueDot';
+import { LivePositionLayers } from './LivePositionLayers';
+import { acceptLocationFix, followLocationTarget, liveMapPosition } from './live-map-model.mjs';
 import { trustworthyLocation } from './location-model.mjs';
 import { mapStyle, mapTileAttribution } from './map-tiles';
 import { tapConfirm, tapSelection } from './motion';
@@ -40,6 +41,12 @@ export function MapPicker({ initial, currentFix = null, onChoose, onClose, trave
   const [selected, setSelected] = useState<Selection | null>(
     initial ? { ...initial, label: initial.label || 'Selected destination' } : null,
   );
+  const [now, setNow] = useState(Date.now());
+  const [mapReady, setMapReady] = useState(false);
+  const [following, setFollowing] = useState(!initial);
+  const prevFollow = useRef<{ latitude: number; longitude: number } | null>(
+    initial ? null : (liveMapPosition(currentFix)?.point ?? null),
+  );
   const [query, setQuery] = useState('');
   const [locating, setLocating] = useState(false);
   const [status, setStatus] = useState('Loading online street map…');
@@ -59,9 +66,9 @@ export function MapPicker({ initial, currentFix = null, onChoose, onClose, trave
     watcher.current = null;
     try {
       const sub = await Location.watchPositionAsync(
-        { accuracy: Location.Accuracy.High, timeInterval: 3000, distanceInterval: 5 },
+        { accuracy: Location.Accuracy.High, timeInterval: 2000, distanceInterval: 0 },
         (fix) => {
-          if (alive.current && validPoint(fix.coords)) setUserFix(fix);
+          if (alive.current && acceptLocationFix(null, fix, Date.now())) setUserFix(fix);
         },
       );
       if (!alive.current) {
@@ -94,6 +101,22 @@ export function MapPicker({ initial, currentFix = null, onChoose, onClose, trave
     };
   }, []);
 
+  useEffect(() => {
+    const ticker = setInterval(() => setNow(Date.now()), 2000);
+    return () => clearInterval(ticker);
+  }, []);
+
+  useEffect(() => {
+    const target = followLocationTarget(userFix, {
+      enabled: following,
+      ready: mapReady,
+      previous: prevFollow.current,
+    });
+    if (!target) return;
+    camera.current?.easeTo({ ...target, duration: 700 });
+    prevFollow.current = target.point;
+  }, [userFix?.timestamp, userFix?.coords.latitude, userFix?.coords.longitude, following, mapReady]);
+
   function select(latitude: number, longitude: number, label = 'Selected map point') {
     if (!validPoint({ latitude, longitude })) return;
     tapSelection();
@@ -106,6 +129,7 @@ export function MapPicker({ initial, currentFix = null, onChoose, onClose, trave
     const exact = parseCoordinates(address);
     if (exact) {
       Keyboard.dismiss();
+      setFollowing(false);
       camera.current?.easeTo({ center: [exact.longitude, exact.latitude], zoom: 16, duration: 400 });
       select(exact.latitude, exact.longitude, `Map pin ${exact.latitude}, ${exact.longitude}`);
       return;
@@ -156,9 +180,13 @@ export function MapPicker({ initial, currentFix = null, onChoose, onClose, trave
       setUserFix(fix);
       void startLiveWatcher();
       const { latitude, longitude, accuracy } = fix.coords;
-      camera.current?.easeTo({ center: [longitude, latitude], zoom: 15, duration: 400 });
+      prevFollow.current = { latitude, longitude };
+      setFollowing(true);
+      if (mapReady) {
+        camera.current?.easeTo({ center: [longitude, latitude], zoom: 15, bearing: 0, duration: 450 });
+      }
       setStatus(
-        `Blue dot shows you${accuracy === null ? '' : ` (±${Math.round(accuracy)} m)`}. Tap your destination stop on the map.`,
+        `Following live GPS${accuracy === null ? '' : ` (±${Math.round(accuracy)} m)`}. Tap your destination stop on the map.`,
       );
     } catch (error) {
       if (alive.current) setStatus(error instanceof Error ? error.message : 'Location unavailable. Tap the map instead.');
@@ -167,8 +195,6 @@ export function MapPicker({ initial, currentFix = null, onChoose, onClose, trave
       if (alive.current) setLocating(false);
     }
   }
-
-  const showUserDot = !!(userFix && validPoint(userFix.coords));
 
   return (
     <Modal visible animationType="slide" onRequestClose={onClose}>
@@ -222,6 +248,7 @@ export function MapPicker({ initial, currentFix = null, onChoose, onClose, trave
                 accessibilityRole="button"
                 style={styles.resultRow}
                 onPress={() => {
+                  setFollowing(false);
                   camera.current?.easeTo({
                     center: [point.longitude, point.latitude],
                     zoom: point.zoom || 16,
@@ -251,11 +278,15 @@ export function MapPicker({ initial, currentFix = null, onChoose, onClose, trave
             touchPitch={false}
             onDidFinishLoadingMap={() => {
               clearTimeout(loadTimer.current);
+              setMapReady(true);
               setStatus('Tap the map to place your destination pin.');
             }}
             onDidFailLoadingMap={() => {
               clearTimeout(loadTimer.current);
               setStatus('Map unavailable. Check your internet and reopen the map.');
+            }}
+            onRegionWillChange={(event) => {
+              if (event.nativeEvent.userInteraction) setFollowing(false);
             }}
             onPress={(event) => {
               const [longitude, latitude] = event.nativeEvent.lngLat;
@@ -263,14 +294,7 @@ export function MapPicker({ initial, currentFix = null, onChoose, onClose, trave
             }}
           >
             <Camera ref={camera} initialViewState={initialView} minZoom={1} maxZoom={19} />
-            {showUserDot && (
-              <ViewAnnotation
-                id="picker-user"
-                lngLat={[userFix!.coords.longitude, userFix!.coords.latitude]}
-              >
-                <BlueDot size={15} />
-              </ViewAnnotation>
-            )}
+            <LivePositionLayers fix={userFix} now={now} id="picker-live" />
             {selected && (
               <ViewAnnotation id="destination" lngLat={[selected.longitude, selected.latitude]}>
                 <View style={styles.pin} />
@@ -280,13 +304,16 @@ export function MapPicker({ initial, currentFix = null, onChoose, onClose, trave
 
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Show my live location"
+            accessibilityLabel="Follow my live location"
+            accessibilityState={{ selected: following }}
             disabled={locating}
-            style={styles.locateFab}
+            style={[styles.locateFab, following && styles.locateFabActive]}
             onPress={() => void locate()}
           >
-            <Ionicons name="locate" size={18} color="#2563eb" />
-            <Text style={styles.locateFabText}>{locating ? 'Locating…' : 'My location'}</Text>
+            <Ionicons name={following ? 'navigate' : 'locate'} size={18} color={following ? '#ffffff' : '#2563eb'} />
+            <Text style={[styles.locateFabText, following && styles.locateFabTextActive]}>
+              {locating ? 'Locating…' : following ? 'Following' : 'Follow me'}
+            </Text>
           </Pressable>
 
           <Pressable
@@ -427,7 +454,9 @@ const styles = StyleSheet.create({
     shadowRadius: 10,
     elevation: 5,
   },
+  locateFabActive: { backgroundColor: '#2563eb', borderColor: '#2563eb' },
   locateFabText: { color: '#183f35', fontWeight: '700', fontSize: 13 },
+  locateFabTextActive: { color: '#ffffff' },
   attribution: { position: 'absolute', bottom: 4, right: 4, backgroundColor: '#ffffffed', paddingHorizontal: 6, paddingVertical: 3, borderRadius: 4 },
   attributionText: { fontSize: 10, color: '#234e43' },
   bottom: {

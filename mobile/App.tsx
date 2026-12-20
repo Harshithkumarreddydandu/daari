@@ -33,6 +33,7 @@ import {EmergencyBanner} from './src/EmergencyBanner';
 import {Emergency} from './src/Emergency';
 import {MapPicker} from './src/MapPicker';
 import {LiveJourneyMap} from './src/LiveJourneyMap';
+import {LiveLocationMap} from './src/LiveLocationMap';
 import {armAlarm,endAlarm,getHealth,testNotification,recordForegroundFix} from './src/background';
 import {readLibrary,savePlace,removePlace,clearHistory} from './src/library';
 import type {Place} from './src/library-model.mjs';
@@ -45,6 +46,7 @@ function DaariApp(){
   const [welcomeBlocking,setWelcomeBlocking]=useState(true);
   const [urgentEmergency,setUrgentEmergency]=useState(false);
   const [contactSetupRequest,setContactSetupRequest]=useState(0);
+  const [locateRequest,setLocateRequest]=useState(0);
   const [currentFix,setCurrentFix]=useState<LocationObject|null>(null);
   const [tab,setTab]=useState<'journey'|'places'|'history'|'settings'|'help'>('journey');
   const [tripDetails,setTripDetails]=useState(false),[guideOpen,setGuideOpen]=useState(false),[sleepView,setSleepView]=useState(false);
@@ -124,7 +126,8 @@ function DaariApp(){
     {tab!=='journey'&&<Text style={styles.body}>{tab==='places'?'Choose a saved place, review your alert, then start.':tab==='history'?'Choose a past journey to set it up again.':tab==='help'?'Call for help or prepare a message for someone you trust.':'Sign in, manage your saved places and make Daari yours.'}</Text>}
     <View style={{display:tab==='help'?'flex':'none'}}><Emergency onSetupContact={()=>setContactSetupRequest(v=>v+1)}/></View>
     {tab==='settings'&&<><CloudSettings onRefresh={()=>void refresh()}/><Readiness/><PrivacyInfo/><Pressable accessibilityRole="button" style={styles.secondary} onPress={()=>setGuideOpen(true)}><Text style={styles.secondaryText}>User guide · English / తెలుగు</Text></Pressable><Pressable accessibilityRole="button" style={styles.secondary} onPress={()=>setTab('help')}><Text style={styles.secondaryText}>Emergency contacts & car/crash alerts</Text></Pressable></>}
-    <View style={{display:tab==='journey'?'flex':'none'}}><CurrentLocation compact={!!alarm} onFix={fix=>{setCurrentFix(fix);void recordEmergencyFix(fix).catch(()=>{});if(health.alarm)void recordForegroundFix(fix).then(refresh).catch(()=>setMessage('Could not update the destination alert. Check location permissions.'))}}/></View>
+    <View style={{display:tab==='journey'?'flex':'none'}}><CurrentLocation compact refreshRequest={locateRequest} onFix={fix=>{setCurrentFix(fix);void recordEmergencyFix(fix).catch(()=>{});if(health.alarm)void recordForegroundFix(fix).then(refresh).catch(()=>setMessage('Could not update the destination alert. Check location permissions.'))}}/></View>
+    {tab==='journey'&&!alarm&&<LiveLocationMap fix={currentFix} onLocate={()=>setLocateRequest(v=>v+1)}/>}
     {tab==='journey'&&(alarm?<View style={[styles.card,sleepView&&styles.sleepCard]}>
       {sleepView&&<View style={styles.sleepHeroFrame}><Image accessible={false} source={require('./assets/brand/sleep-horizon.jpg')} resizeMode="cover" style={styles.sleepHeroArt}/><View style={sOverlay.sleepBadge}><Text style={sOverlay.sleepBadgeText}>NIGHT SLEEP GUARD · LOW GLARE</Text></View></View>}
       <View style={styles.statusRow}>
@@ -145,7 +148,7 @@ function DaariApp(){
       {alarm.locationMocked&&<Text style={[styles.warning,sleepView&&styles.sleepWarn]}>Test GPS location · not your real phone location</Text>}
       <Text style={[styles.body,sleepView&&styles.sleepBody,!health.healthy&&(sleepView?styles.sleepWarn:styles.warning)]} accessibilityLiveRegion="polite">{health.reason}</Text>
       {sleepView?<Text style={styles.sleepBody}>Keep your phone powered on & set a backup alarm. Tap Day view for map and sharing.</Text>:<>
-      <LiveJourneyMap alarm={alarm} currentFix={currentFix}/>
+      <LiveJourneyMap alarm={alarm} currentFix={currentFix} onLocate={()=>setLocateRequest(v=>v+1)}/>
       <Pressable accessibilityRole="button" accessibilityState={{expanded:tripDetails}} style={styles.secondary} onPress={()=>setTripDetails(!tripDetails)}><Text style={styles.secondaryText}>{tripDetails?'Hide trip details':'Trip details & sharing'}</Text></Pressable>{tripDetails&&<><JourneySharing alarm={alarm}/><Text style={styles.body}>Distance to your stop (straight line): {liveDistance===null?'Unavailable':`${Math.round(liveDistance)} m (${live?.source==='background'?'recent background GPS':'live GPS'})`}{"\n"}Alert when within: {alarm.radiusMeters} m{"\n"}GPS accuracy: {alarm.lastAccuracy===null?'Unavailable':`±${Math.round(alarm.lastAccuracy)} m`}{"\n"}Location last updated: {alarm.lastFixAt?new Date(alarm.lastFixAt).toLocaleTimeString():"Unavailable"}</Text>
       <Pressable accessibilityRole="button" style={styles.secondary} onPress={()=>void action(()=>Share.share({message:liveDistance===null?`I'm travelling to ${alarm.label}. Destination: https://www.google.com/maps?q=${alarm.destination.latitude},${alarm.destination.longitude}. Daari alert zone: ${alarm.radiusMeters} m. This is my planned destination, not live location.`:`I'm travelling to ${alarm.label} — currently ${liveDistance>=1000?`${(liveDistance/1000).toFixed(1)} km`:`${Math.round(liveDistance)} m`} away (straight line). Alert zone: ${alarm.radiusMeters>=1000?`${alarm.radiusMeters/1000} km`:`${alarm.radiusMeters} m`}. Stop pin: https://www.google.com/maps?q=${alarm.destination.latitude},${alarm.destination.longitude}`}))}><Text style={styles.secondaryText}>Share trip status</Text></Pressable>
       <Pressable accessibilityRole="link" style={styles.secondary} onPress={()=>void action(()=>Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${alarm.destination.latitude},${alarm.destination.longitude}`))}><Text style={styles.secondaryText}>Open directions in Maps</Text></Pressable></>}
