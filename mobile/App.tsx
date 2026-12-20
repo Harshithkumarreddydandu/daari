@@ -34,7 +34,7 @@ import {Emergency} from './src/Emergency';
 import {MapPicker} from './src/MapPicker';
 import {LiveJourneyMap} from './src/LiveJourneyMap';
 import {LiveLocationMap} from './src/LiveLocationMap';
-import {armAlarm,endAlarm,getHealth,testNotification,recordForegroundFix} from './src/background';
+import {armAlarm,endAlarm,getHealth,stopAlertVibration,testNotification,triggerAlertVibration,recordForegroundFix} from './src/background';
 import {readLibrary,savePlace,removePlace,clearHistory} from './src/library';
 import type {Place} from './src/library-model.mjs';
 import {validPoint} from './src/alarm-engine.mjs';
@@ -88,7 +88,7 @@ function DaariApp(){
   async function action(run:()=>Promise<unknown>){if(working.current)return;working.current=true;setBusy(true);setMessage('');try{await run();await refresh()}catch(error){setMessage(error instanceof Error?error.message:String(error))}finally{working.current=false;setBusy(false)}
   }
   function chooseMode(next:JourneyMode){setMode(next)}
-  async function testAlert(){setBusy(true);setMessage('');setTested(false);try{await testNotification()}catch(e){setMessage(e instanceof Error?e.message:'Could not test the alert.');throw e}finally{setBusy(false)}}
+  async function testAlert(){setBusy(true);setMessage('');setTested(false);try{tapSuccess();await testNotification()}catch(e){setMessage(e instanceof Error?e.message:'Could not test the alert.');throw e}finally{setBusy(false)}}
   async function start(){
     if(!latitude.trim()||!longitude.trim())throw Error('Choose your destination on the map first.');
     if(!tested)throw Error('Test sound and vibration, then confirm you heard the test.');
@@ -111,6 +111,11 @@ function DaariApp(){
   const approach=approachSummary(alarm,liveDistance,health);
   const selected=!!latitude.trim()&&!!longitude.trim()&&validPoint({latitude:Number(latitude),longitude:Number(longitude)});
   const skipReveal=shouldSkipLogoReveal({alarmTriggered:!!alarm?.triggeredAt,emergencyActive:urgentEmergency});
+  useEffect(()=>{
+    if(!alarm?.triggeredAt){stopAlertVibration();return}
+    triggerAlertVibration(true);
+    return ()=>stopAlertVibration();
+  },[alarm?.triggeredAt]);
   useEffect(()=>{scrollTop()},[tab]);
   return <View style={[styles.root,showReveal&&!skipReveal&&{backgroundColor:'#0d261f'}]}>
     <StatusBar barStyle={showReveal&&!skipReveal?'light-content':'dark-content'}/>
@@ -127,7 +132,7 @@ function DaariApp(){
     <View style={{display:tab==='help'?'flex':'none'}}><Emergency onSetupContact={()=>setContactSetupRequest(v=>v+1)}/></View>
     {tab==='settings'&&<><CloudSettings onRefresh={()=>void refresh()}/><Readiness/><PrivacyInfo/><Pressable accessibilityRole="button" style={styles.secondary} onPress={()=>setGuideOpen(true)}><Text style={styles.secondaryText}>User guide · English / తెలుగు</Text></Pressable><Pressable accessibilityRole="button" style={styles.secondary} onPress={()=>setTab('help')}><Text style={styles.secondaryText}>Emergency contacts & car/crash alerts</Text></Pressable></>}
     <View style={{display:tab==='journey'?'flex':'none'}}><CurrentLocation compact refreshRequest={locateRequest} onFix={fix=>{setCurrentFix(fix);void recordEmergencyFix(fix).catch(()=>{});if(health.alarm)void recordForegroundFix(fix).then(refresh).catch(()=>setMessage('Could not update the destination alert. Check location permissions.'))}}/></View>
-    {tab==='journey'&&!alarm&&<LiveLocationMap fix={currentFix} onLocate={()=>setLocateRequest(v=>v+1)}/>}
+    {tab==='journey'&&!alarm&&<LiveLocationMap fix={currentFix} pinned={selected?{latitude:Number(latitude),longitude:Number(longitude),label}:null} onLocate={()=>setLocateRequest(v=>v+1)} onOpenMap={()=>setMapOpen(true)} onUsePin={point=>{setLabel(point.label);setLatitude(String(point.latitude));setLongitude(String(point.longitude));setTested(false);setMessage('')}}/>}
     {tab==='journey'&&(alarm?<View style={[styles.card,sleepView&&styles.sleepCard]}>
       {sleepView&&<View style={styles.sleepHeroFrame}><Image accessible={false} source={require('./assets/brand/sleep-horizon.jpg')} resizeMode="cover" style={styles.sleepHeroArt}/><View style={sOverlay.sleepBadge}><Text style={sOverlay.sleepBadgeText}>NIGHT SLEEP GUARD · LOW GLARE</Text></View></View>}
       <View style={styles.statusRow}>

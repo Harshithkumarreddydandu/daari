@@ -5,14 +5,16 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
 import * as Notifications from 'expo-notifications';
-import {Platform} from 'react-native';
+import {Platform,Vibration} from 'react-native';
 import {createAlarm,distanceMeters,evaluateFix,parseAlarm,validPoint} from './alarm-engine.mjs';
 import {journeyDistance} from './journey-options.mjs';
 import {locationPrecisionStatus} from './location-model.mjs';
 import {withTimeout} from './async-operation.mjs';
 import type {Alarm,Point} from './alarm-engine.mjs';
 
-const TASK='daari-destination-location-v1',KEY='daari-native-alarm-v1',LEGACY_CHANNEL='daari-destination-v1',CHANNEL='daari-destination-v2',CATEGORY='daari-destination';
+const TASK='daari-destination-location-v1',KEY='daari-native-alarm-v1',LEGACY_CHANNELS=['daari-destination-v1','daari-destination-v2'],CHANNEL='daari-destination-v3',CATEGORY='daari-destination',ALARM_SOUND='daari_alarm.wav';
+export function triggerAlertVibration(loop=false){try{Vibration?.vibrate?.(loop?[0,800,400,800]:[0,500,200,500,200,800],loop)}catch{}}
+export function stopAlertVibration(){try{Vibration?.cancel?.()}catch{}}
 let pending:Promise<unknown>=Promise.resolve();
 function exclusive<T>(action:()=>Promise<T>):Promise<T>{const next=pending.then(action,action);pending=next.catch(()=>{});return next}
 async function store(alarm:Alarm|null){if(alarm)await AsyncStorage.setItem(KEY,JSON.stringify(alarm));else await AsyncStorage.removeItem(KEY)}
@@ -22,18 +24,19 @@ export async function readAlarm():Promise<Alarm|null>{
 Notifications.setNotificationHandler({handleNotification:async()=>({shouldPlaySound:true,shouldSetBadge:false,shouldShowBanner:true,shouldShowList:true})});
 export async function configureNotifications(){
   if(Platform.OS==='android'){
-    await Notifications.deleteNotificationChannelAsync(LEGACY_CHANNEL).catch(()=>{});
+    for(const old of LEGACY_CHANNELS)await Notifications.deleteNotificationChannelAsync(old).catch(()=>{});
     await Notifications.setNotificationChannelAsync(CHANNEL,{
-      name:'Destination alerts',
+      name:'Destination wake-up alarms',
       importance:Notifications.AndroidImportance.MAX,
-      sound:'default',
+      sound:ALARM_SOUND,
       audioAttributes:{
         usage:Notifications.AndroidAudioUsage.ALARM,
         contentType:Notifications.AndroidAudioContentType.SONIFICATION,
         flags:{enforceAudibility:true,requestHardwareAudioVideoSynchronization:false}
       },
       enableVibrate:true,
-      vibrationPattern:[0,500,250,500,250,1000],
+      vibrationPattern:[0,700,250,700,250,1000],
+      bypassDnd:true,
       lockscreenVisibility:Notifications.AndroidNotificationVisibility.PUBLIC
     });
   }
@@ -47,10 +50,10 @@ async function notify(alarm:Alarm){
       content:{
         title:'Destination nearby · wake up',
         body:`You are within ${zone} of ${alarm.label}. Check your destination. Tap Stop alert & end trip to stop reminders.`,
-        sound:'default',
+        sound:ALARM_SOUND,
         categoryIdentifier:CATEGORY,
         data:{journeyId:alarm.id},
-        ...(Platform.OS==='android'?{priority:Notifications.AndroidNotificationPriority.MAX,autoDismiss:false,sticky:true,vibrate:[0,500,250,500,250,1000]}:{})
+        ...(Platform.OS==='android'?{priority:Notifications.AndroidNotificationPriority.MAX,autoDismiss:false,sticky:true,vibrate:[0,700,250,700,250,1000]}:{})
       },
       trigger:request.seconds?{type:Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,seconds:request.seconds,...(Platform.OS==='android'?{channelId:CHANNEL}:{})}:Platform.OS==='android'?{channelId:CHANNEL}:null
     });
@@ -63,7 +66,7 @@ async function clearArrival(alarm:Alarm){
   }
 }
 async function notifyTrainPrep(alarm:Alarm){
-  await Notifications.scheduleNotificationAsync({identifier:'daari-train-ready-'+alarm.id,content:{title:'Get ready · My train stop is ahead',body:`Prepare for ${alarm.label}. You are entering the get-ready zone. Keep watching for your station.`,sound:'default',categoryIdentifier:CATEGORY,data:{journeyId:alarm.id},...(Platform.OS==='android'?{vibrate:[0,500,250,500,250,1000]}:{})},trigger:Platform.OS==='android'?{channelId:CHANNEL}:null});
+  await Notifications.scheduleNotificationAsync({identifier:'daari-train-ready-'+alarm.id,content:{title:'Get ready · My train stop is ahead',body:`Prepare for ${alarm.label}. You are entering the get-ready zone. Keep watching for your station.`,sound:ALARM_SOUND,categoryIdentifier:CATEGORY,data:{journeyId:alarm.id},...(Platform.OS==='android'?{priority:Notifications.AndroidNotificationPriority.MAX,vibrate:[0,700,250,700,250,1000]}:{})},trigger:Platform.OS==='android'?{channelId:CHANNEL}:null});
 }
 async function stopUpdates(){if(await Location.hasStartedLocationUpdatesAsync(TASK))await Location.stopLocationUpdatesAsync(TASK)}
 async function processLocations(locations:Location.LocationObject[],error?:{message:string}){
@@ -100,13 +103,25 @@ export function recordForegroundFix(fix:Location.LocationObject){return processL
 export async function testNotification(){
   await configureNotifications();const permissions=await Notifications.requestPermissionsAsync();
   if(!permissions.granted)throw Error('Allow notifications to test sound and vibration.');
+  for(const id of ['daari-test-now','daari-test-locked']){
+    await Notifications.cancelScheduledNotificationAsync(id).catch(()=>{});
+    await Notifications.dismissNotificationAsync(id).catch(()=>{});
+  }
+  triggerAlertVibration(false);
+  const content={
+    title:'Daari sound & vibration test',
+    body:'Check that you can hear the wake-up chime and feel vibration. Phone volume, Silent/Focus and DND still apply.',
+    sound:ALARM_SOUND,
+    ...(Platform.OS==='android'?{priority:Notifications.AndroidNotificationPriority.MAX,vibrate:[0,700,250,700,250,1000]}:{})
+  };
   await Notifications.scheduleNotificationAsync({
-    content:{
-      title:'Daari sound & vibration test',
-      body:'Check that you can hear and feel this alert. Phone volume, silent/Focus and DND settings still apply.',
-      sound:'default',
-      ...(Platform.OS==='android'?{priority:Notifications.AndroidNotificationPriority.MAX,vibrate:[0,500,250,500,250,1000]}:{})
-    },
+    identifier:'daari-test-now',
+    content,
+    trigger:Platform.OS==='android'?{channelId:CHANNEL}:null
+  });
+  await Notifications.scheduleNotificationAsync({
+    identifier:'daari-test-locked',
+    content:{...content,title:'Daari lock-screen alert test'},
     trigger:{type:Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,seconds:5,...(Platform.OS==='android'?{channelId:CHANNEL}:{})}
   });
 }
@@ -131,7 +146,7 @@ export function armAlarm(destination:Point,radius:number,label:string,travelMode
     return await readAlarm();
   }catch(error){await stopUpdates().catch(()=>{});await store(null);throw error}
 })}
-export async function endAlarm(expectedId?:string){const endedId=await exclusive(async()=>{
+export async function endAlarm(expectedId?:string){stopAlertVibration();const endedId=await exclusive(async()=>{
   const alarm=await readAlarm();if(expectedId&&alarm?.id!==expectedId)return;
   if(alarm)await clearArrival(alarm);
   await stopUpdates();if(alarm)await archiveJourney(alarm);await store(null);
@@ -152,6 +167,10 @@ export async function getHealth(){
   if(alarm.health==='inaccurate'||alarm.health==='stale'||alarm.health==='error'||alarm.health==='outside-region')return {alarm,healthy:false,reason:'Location is inaccurate, stale or unavailable. Keep a backup alarm.'};
   return {alarm,healthy:true,reason:'Destination alert is on. Keep your phone powered on and check for location warnings.'};
 }
+Notifications.addNotificationReceivedListener?.(notification=>{
+  const id=notification.request.identifier||'';
+  if(id.startsWith('daari-arrival-')||id.startsWith('daari-train-ready-')||id.startsWith('daari-test-'))triggerAlertVibration(false);
+});
 Notifications.addNotificationResponseReceivedListener(response=>{
   if(response.actionIdentifier==='ACKNOWLEDGE'){
     const id=response.notification.request.content.data?.journeyId;

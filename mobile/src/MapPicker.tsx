@@ -3,7 +3,7 @@ import { Keyboard, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, Text
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Camera, Map, ViewAnnotation } from '@maplibre/maplibre-react-native';
-import type { CameraRef } from '@maplibre/maplibre-react-native';
+import type { CameraRef, MapRef } from '@maplibre/maplibre-react-native';
 import * as Location from 'expo-location';
 import type { LocationObject } from 'expo-location';
 import { validPoint } from './alarm-engine.mjs';
@@ -31,6 +31,7 @@ export function MapPicker({ initial, currentFix = null, onChoose, onClose, trave
   const searchSequence = useRef(0);
   const [searching, setSearching] = useState(false);
   const [matches, setMatches] = useState<Selection[]>([]);
+  const mapRef = useRef<MapRef>(null);
   const camera = useRef<CameraRef>(null);
   const alive = useRef(true);
   const watcher = useRef<Location.LocationSubscription | null>(null);
@@ -270,6 +271,7 @@ export function MapPicker({ initial, currentFix = null, onChoose, onClose, trave
 
         <View style={styles.mapFrame}>
           <Map
+            ref={mapRef}
             style={styles.map}
             mapStyle={mapStyle}
             androidView="texture"
@@ -279,7 +281,7 @@ export function MapPicker({ initial, currentFix = null, onChoose, onClose, trave
             onDidFinishLoadingMap={() => {
               clearTimeout(loadTimer.current);
               setMapReady(true);
-              setStatus('Tap the map to place your destination pin.');
+              setStatus('Tap the map, drag the pin, or tap Pin center.');
             }}
             onDidFailLoadingMap={() => {
               clearTimeout(loadTimer.current);
@@ -296,11 +298,39 @@ export function MapPicker({ initial, currentFix = null, onChoose, onClose, trave
             <Camera ref={camera} initialViewState={initialView} minZoom={1} maxZoom={19} />
             <LivePositionLayers fix={userFix} now={now} id="picker-live" />
             {selected && (
-              <ViewAnnotation id="destination" lngLat={[selected.longitude, selected.latitude]}>
+              <ViewAnnotation
+                id="destination"
+                lngLat={[selected.longitude, selected.latitude]}
+                draggable
+                onDragEnd={(event) => {
+                  const [longitude, latitude] = event.nativeEvent.lngLat;
+                  select(latitude, longitude, `Map pin ${latitude.toFixed(4)}, ${longitude.toFixed(4)}`);
+                }}
+              >
                 <View style={styles.pin} />
               </ViewAnnotation>
             )}
           </Map>
+
+          <View pointerEvents="none" style={styles.crosshairWrap}>
+            <View style={styles.crosshairRing} />
+            <View style={styles.crosshairDot} />
+          </View>
+
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Drop pin at map center"
+            style={styles.centerPinFab}
+            onPress={() => {
+              void mapRef.current?.getCenter().then(([longitude, latitude]) => {
+                setFollowing(false);
+                select(latitude, longitude, `Map pin ${latitude.toFixed(4)}, ${longitude.toFixed(4)}`);
+              }).catch(() => setStatus('Tap anywhere on the map to place your pin.'));
+            }}
+          >
+            <Ionicons name="pin" size={16} color="#183f35" />
+            <Text style={styles.centerPinFabText}>Pin center</Text>
+          </Pressable>
 
           <Pressable
             accessibilityRole="button"
@@ -434,6 +464,30 @@ const styles = StyleSheet.create({
   mapFrame: { flex: 1, minHeight: 180, backgroundColor: '#e7eddf' },
   map: { flex: 1 },
   pin: { width: 22, height: 22, borderRadius: 11, backgroundColor: '#d5b468', borderWidth: 4, borderColor: '#183f35' },
+  crosshairWrap: { position: 'absolute', left: '50%', top: '50%', width: 28, height: 28, marginLeft: -14, marginTop: -14, alignItems: 'center', justifyContent: 'center' },
+  crosshairRing: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, borderColor: '#183f3599', backgroundColor: '#ffffff33' },
+  crosshairDot: { position: 'absolute', width: 6, height: 6, borderRadius: 3, backgroundColor: '#183f35' },
+  centerPinFab: {
+    position: 'absolute',
+    left: 14,
+    bottom: 30,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 13,
+    paddingVertical: 10,
+    minHeight: 44,
+    borderRadius: 999,
+    backgroundColor: '#ddf5a1',
+    borderWidth: 1,
+    borderColor: '#9db86b',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.14,
+    shadowRadius: 10,
+    elevation: 5,
+  },
+  centerPinFabText: { color: '#183f35', fontWeight: '700', fontSize: 13 },
   locateFab: {
     position: 'absolute',
     right: 14,

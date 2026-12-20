@@ -48,7 +48,10 @@
         {
           "color": "#234e43",
           "enableRemoteNotifications": false,
-          "icon": "./assets/brand/notification.png"
+          "icon": "./assets/brand/notification.png",
+          "sounds": [
+            "./assets/sounds/daari_alarm.wav"
+          ]
         }
       ],
       "@maplibre/maplibre-react-native",
@@ -70,7 +73,8 @@
         }
       ],
       "expo-apple-authentication",
-      "expo-web-browser"
+      "expo-web-browser",
+      "./plugins/withPhoneQueries"
     ],
     "platforms": [
       "ios",

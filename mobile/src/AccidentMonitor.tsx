@@ -53,7 +53,7 @@ export function AccidentMonitor({onOpenContacts}:{onOpenContacts?:()=>void}){
      if(!current()||!saved.incidents.some(i=>i.id===incident.id))return;
      if(saved.profile.shareLocation)void startEmergencyTracking().catch(()=>{if(current())setStatus('SOS countdown saved; GPS sharing is unavailable. Open SOS.')});
      Vibration.vibrate([0,500,250,500]);setStatus('Possible impact: 30s SOS countdown started.');
-     try{await Notifications.scheduleNotificationAsync({content:{title:'Are you safe?',body:'Possible impact detected. Open Daari SOS to cancel or start help.',sound:'default',data:{screen:'sos',incidentId:incident.id}},trigger:null})}catch{if(current())setStatus('SOS countdown saved; notification unavailable. Open SOS to respond.')}
+     try{await Notifications.scheduleNotificationAsync({content:{title:'Are you safe?',body:'Possible impact detected. Open Daari SOS to cancel or start help.',sound:'daari_alarm.wav',data:{screen:'sos',incidentId:incident.id}},trigger:Platform.OS==='android'?{channelId:'daari-destination-v3'}:null})}catch{if(current())setStatus('SOS countdown saved; notification unavailable. Open SOS to respond.')}
     })().catch(()=>{if(current())setStatus('Could not prepare SOS. Open SOS or use direct calling. If a countdown is shown, you can cancel it.')}).finally(()=>{creating=false});
    });
    if(!lifecycle.register(token,()=>accel.remove()))return;

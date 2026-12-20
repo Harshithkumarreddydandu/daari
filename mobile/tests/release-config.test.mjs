@@ -1,5 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import {existsSync} from 'node:fs';
 import {createRequire} from 'node:module';
 const config=createRequire(import.meta.url)('../app.config.js');
 test('store configuration rejects missing values and development providers',()=>{
@@ -13,4 +14,12 @@ test('store configuration rejects missing values and development providers',()=>
   process.env.EXPO_PUBLIC_DAARI_API_URL='https://your-daari.example';assert.throws(()=>config(),/public HTTPS/);
   process.env.EXPO_PUBLIC_DAARI_API_URL='https://user:secret@api.release-fixture.dev';assert.throws(()=>config(),/public HTTPS/);
  }finally{for(const [key,value] of Object.entries(original))if(value===undefined)delete process.env[key];else process.env[key]=value}
+});
+test('notification alarm sound and phone intent queries plugin are present in mobile config',()=>{
+ const app=createRequire(import.meta.url)('../app.json').expo;
+ const notif=app.plugins.find(p=>Array.isArray(p)&&p[0]==='expo-notifications');
+ assert.ok(notif&&Array.isArray(notif[1].sounds)&&notif[1].sounds.includes('./assets/sounds/daari_alarm.wav'));
+ assert.equal(existsSync(new URL('../assets/sounds/daari_alarm.wav',import.meta.url)),true);
+ assert.equal(app.plugins.includes('./plugins/withPhoneQueries'),true);
+ assert.equal(existsSync(new URL('../plugins/withPhoneQueries.js',import.meta.url)),true);
 });

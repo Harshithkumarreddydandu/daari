@@ -1,7 +1,8 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {Alert,AppState,Linking,Platform,Pressable,Share,StyleSheet,Text,TextInput,View} from 'react-native';
+import {Alert,AppState,Linking,Platform,Pressable,Share,StyleSheet,Text,TextInput,Vibration,View} from 'react-native';
 import {Ionicons} from '@expo/vector-icons';
 import * as Crypto from 'expo-crypto';
+import * as IntentLauncher from 'expo-intent-launcher';
 import * as Location from 'expo-location';
 import {tapConfirm} from './motion';
 import {PhoneNumberField} from './PhoneNumberField';
@@ -70,10 +71,20 @@ export function Emergency({onSetupContact}:{onSetupContact?:()=>void}){
  }
  async function begin(){
   if(!loaded||incident)return;
+  try{Vibration.vibrate([0,250,120,250])}catch{}
   customMessage.current=false;const i=emergencyCreate(Crypto.randomUUID(),type);const s=await save(s=>({...s,incidents:[i,...s.incidents].slice(0,20)}));setMessage(emergencyText(i,s.profile,Date.now(),language));setStatus('SOS countdown started. Cancel if you are safe.');if(s.profile.shareLocation)void startEmergencyTracking().catch(e=>setStatus(e.message));if(s.profile.shareLocation)void locate(i.id).catch(()=>setStatus('Location unavailable. You can still call.'));
  }
+ async function openDialer(number:string){
+  const url=`tel:${number}`;
+  try{await Linking.openURL(url)}catch{
+   if(Platform.OS==='android'){
+    try{await IntentLauncher.startActivityAsync('android.intent.action.DIAL',{data:url});return}catch{}
+   }
+   setStatus(`Could not open the dialer. Dial ${number} manually.`);
+  }
+ }
  const button=(title:string,action:()=>Promise<unknown>,disabled=false)=><Pressable accessibilityRole="button" disabled={disabled} style={styles.button} onPress={()=>void run(action)}><Text style={styles.link}>{title}</Text></Pressable>;
- const dial=(num:string,title:string)=><Pressable key={num} accessibilityRole="link" style={[styles.sosChip,num==='112'&&styles.sosPrimary]} onPress={()=>{tapConfirm();void Linking.openURL(`tel:${num}`).catch(()=>setStatus(`Could not open the dialer. Dial ${num} manually.`))}}><Ionicons name="call" size={16} color="#fff"/><Text style={styles.sosChipText}>{title}</Text></Pressable>;
+ const dial=(num:string,title:string)=><Pressable key={num} accessibilityRole="link" style={[styles.sosChip,num==='112'&&styles.sosPrimary]} onPress={()=>{tapConfirm();void openDialer(num)}}><Ionicons name="call" size={16} color="#fff"/><Text style={styles.sosChipText}>{title}</Text></Pressable>;
  const primaryContact=data.contacts.find(c=>c.primary)||data.contacts[0]||null;
  const smsUrl=(phoneNumber:string)=>`sms:${phoneNumber}${Platform.OS==='ios'?'&':'?'}body=${encodeURIComponent(message)}`;
  return <View style={styles.card}>
@@ -90,7 +101,7 @@ export function Emergency({onSetupContact}:{onSetupContact?:()=>void}){
    <Text style={styles.body}>{data.profile.autoCallPrimary?'Your primary contact call will be requested once after the countdown while the app is visible.':'Automatic contact calling is off. Tap a contact or SOS action below.'}</Text>
    <Text style={styles.body}>{locationReadout?.locationText||'Waiting for SOS location.'}</Text><Text style={styles.body}>With permission, SOS updates GPS on this phone. Shared SMS pins are recorded snapshots; use live-sharing setup above for a moving location link.</Text>
    {primaryContact&&<>
-    {button(`Call ${primaryContact.name}`,()=>Linking.openURL(`tel:${primaryContact.phone}`))}
+    {button(`Call ${primaryContact.name}`,()=>openDialer(primaryContact.phone))}
     {button(`Review location SMS to ${primaryContact.name}`,()=>Linking.openURL(smsUrl(primaryContact.phone)))}
    </>}
    {button('Share SOS location snapshot',()=>Share.share({message}))}
@@ -103,7 +114,7 @@ export function Emergency({onSetupContact}:{onSetupContact?:()=>void}){
      {items.map(([kind,place])=><View key={place.id} style={styles.nearbyRow}>
       <Text style={styles.link}>{kind}: {place.name} · {(place.distanceMeters/1000).toFixed(1)} km ({place.source})</Text>
       <View style={styles.row}>
-       {place.phone&&<Pressable accessibilityRole="link" style={styles.nearbyCall} onPress={()=>void Linking.openURL(`tel:${place.phone}`).catch(()=>setStatus('Could not open the dialer.'))}><Text style={styles.nearbyCallText}>Call {place.phone}</Text></Pressable>}
+       {place.phone&&<Pressable accessibilityRole="link" style={styles.nearbyCall} onPress={()=>void openDialer(place.phone!)}><Text style={styles.nearbyCallText}>Call {place.phone}</Text></Pressable>}
        {place.phone&&<Pressable accessibilityRole="button" style={styles.pillTab} onPress={()=>void reviewEmergencySms({name:place.name,phone:place.phone!},language).catch(e=>setStatus(e instanceof Error?e.message:'Could not prepare SMS. Call instead.'))}><Text style={styles.link}>Review SOS SMS</Text></Pressable>}
        <Pressable accessibilityRole="link" style={styles.pillTab} onPress={()=>void Linking.openURL(place.mapsUrl).catch(()=>setStatus('Could not open Maps.'))}><Text style={styles.link}>Maps pin ↗</Text></Pressable>
       </View>
@@ -124,7 +135,7 @@ export function Emergency({onSetupContact}:{onSetupContact?:()=>void}){
   {section==='contacts'&&<>
   <Text style={styles.label}>TRUSTED CONTACTS · SAVED ON THIS DEVICE</Text>
   <Pressable accessibilityRole="switch" accessibilityState={{checked:data.profile.autoCallPrimary}} style={styles.button} onPress={()=>void run(async()=>{const enabled=!data.profile.autoCallPrimary;if(enabled&&!data.contacts.length)throw Error('Save a trusted contact first.');if(enabled&&!await requestContactCallPermission())throw Error('Call permission denied. Manual calling remains available.');await save(s=>({...s,profile:{...s.profile,autoCallPrimary:enabled}}));setProfile(p=>({...p,autoCallPrimary:enabled}));setStatus(enabled?'Primary contact calling enabled after SOS countdown. Keep the app visible.':'Automatic contact calling disabled.');})}><Text style={styles.link}>{data.profile.autoCallPrimary?'☑':'☐'} {Platform.OS==='android'?'Call primary contact after SOS countdown':'Open contact call confirmation after SOS countdown'}</Text></Pressable>
-  {data.contacts.map(c=><View key={c.id} style={styles.panel}><Text style={styles.link}>{c.name} {c.primary?'· Primary':''}</Text><Text style={styles.body}>{c.phone}</Text>{button('Call / test contact',()=>Linking.openURL(`tel:${c.phone}`))}{button('Review SMS to '+c.name,()=>Linking.openURL(`sms:${c.phone}${Platform.OS==='ios'?'&':'?'}body=${encodeURIComponent(message)}`))}{button('Edit contact',async()=>{setEditing(c.id);setName(c.name);const parts=splitContactPhone(c.phone);setCountry(parts.country);setPhone(parts.national)})}{!c.primary&&button('Make primary',()=>save(s=>({...s,contacts:emergencyContacts(s.contacts.map(v=>({...v,primary:v.id===c.id})))})))}{button('Remove '+c.name,()=>save(s=>({...s,contacts:emergencyContacts(s.contacts.filter(v=>v.id!==c.id))})))}</View>)}
+  {data.contacts.map(c=><View key={c.id} style={styles.panel}><Text style={styles.link}>{c.name} {c.primary?'· Primary':''}</Text><Text style={styles.body}>{c.phone}</Text>{button('Call / test contact',()=>openDialer(c.phone))}{button('Review SMS to '+c.name,()=>Linking.openURL(`sms:${c.phone}${Platform.OS==='ios'?'&':'?'}body=${encodeURIComponent(message)}`))}{button('Edit contact',async()=>{setEditing(c.id);setName(c.name);const parts=splitContactPhone(c.phone);setCountry(parts.country);setPhone(parts.national)})}{!c.primary&&button('Make primary',()=>save(s=>({...s,contacts:emergencyContacts(s.contacts.map(v=>({...v,primary:v.id===c.id})))})))}{button('Remove '+c.name,()=>save(s=>({...s,contacts:emergencyContacts(s.contacts.filter(v=>v.id!==c.id))})))}</View>)}
   <TextInput accessibilityLabel="Emergency contact name" placeholder="Contact name" value={name} maxLength={100} onChangeText={setName} style={styles.input}/>
   <PhoneNumberField country={country} onCountry={setCountry} value={phone} onChange={setPhone} disabled={busy} label="Emergency contact phone"/>
   {button(editing?'Save contact changes':'Add trusted contact',async()=>{const c={id:editing||Crypto.randomUUID(),name:name.trim(),phone:contactPhone(country,phone),primary:data.contacts.find(v=>v.id===editing)?.primary||false};await save(s=>({...s,contacts:emergencyContacts(editing?s.contacts.map(v=>v.id===editing?c:v):[...s.contacts,c])}));setName('');setPhone('');setCountry('IN');setEditing(null);setStatus('Contact saved on this device.');},!loaded||busy)}
@@ -153,7 +164,7 @@ export function Emergency({onSetupContact}:{onSetupContact?:()=>void}){
   {button('Delete local emergency data',async()=>{Alert.alert('Delete emergency data?','Deletes contacts, profile, and local incident history. This does not recall shared messages or delete cloud data.',[{text:'Cancel',style:'cancel'},{text:'Delete',style:'destructive',onPress:()=>void run(async()=>{generation.current++;await save(()=>emergencyDefaults());await stopEmergencyTracking().catch(()=>{});setProfile(emergencyDefaults().profile);setName('');setPhone('');setCountry('IN');setEditing(null);setMessage('I need help. Please call me.');setStatus('Local emergency data deleted.');})}])})}
   </>}
   </View>
-  <View style={{display:helpView==='nearby'?'flex':'none'}}><NearbyEmergencyHelp autoSearch={incident?.status==='activated'&&data.profile.shareLocation} incident={incident||null} profile={data.profile} clock={clock} language={language} onResults={setNearbyPlaces} onStatus={setStatus}/></View>
+  <View style={{display:helpView==='nearby'?'flex':'none'}}><NearbyEmergencyHelp autoSearch={!!incident&&data.profile.shareLocation} incident={incident||null} profile={data.profile} clock={clock} language={language} onResults={setNearbyPlaces} onStatus={setStatus}/></View>
   <View style={{display:helpView==='monitor'?'flex':'none'}}><AccidentMonitor onOpenContacts={()=>{setHelpView('sos');setSection('contacts')}}/></View>
     <View style={{display:helpView==='vehicle'?'flex':'none'}}><VehicleConnection/></View>
   {!!status&&<Text accessibilityLiveRegion="polite" style={styles.body}>{status}</Text>}
