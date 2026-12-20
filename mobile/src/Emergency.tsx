@@ -8,10 +8,12 @@ import {PhoneNumberField} from './PhoneNumberField';
 import {contactPhone,splitContactPhone} from './contact-phone.mjs';
 import type {CountryCode} from 'libphonenumber-js';
 import {NearbyEmergencyHelp} from './NearbyEmergencyHelp';
-import {closestByEmergencyType} from './nearby-emergency-model.mjs';
+import {closestByEmergencyType,responderCallCard} from './nearby-emergency-model.mjs';
 import type {NearbyPlace} from './nearby-emergency-model.mjs';
 import {VehicleConnection} from './VehicleConnection';
 import {AccidentMonitor} from './AccidentMonitor';
+import {SystemEmergencyHelp} from './SystemEmergencyHelp';
+import {reviewEmergencySms} from './emergency-message-handoff';
 import {callPrimaryContact,requestContactCallPermission} from './emergency-call';
 import {startEmergencyTracking,stopEmergencyTracking} from './emergency-background';
 import {HospitalDirectory} from './TravelHelp';
@@ -30,6 +32,7 @@ export function Emergency({onSetupContact}:{onSetupContact?:()=>void}){
  const running=useRef(false),generation=useRef(0),customMessage=useRef(false);
  useEffect(()=>{void readEmergency().then(s=>{setData(s);setProfile(s.profile);setLoaded(true)}).catch(()=>setStatus('Could not read secure emergency storage. Calling is still available.'));const t=setInterval(()=>{setClock(Date.now());if(!running.current)void readEmergency().then(setData).catch(()=>{})},1000);return()=>clearInterval(t)},[]);
  const incident=data.incidents.find(i=>i.status==='countdown'||i.status==='activated');
+ const locationReadout=responderCallCard(incident,data.profile,clock,language);
  async function save(change:Parameters<typeof updateEmergency>[0]){const s=await updateEmergency(change);setData(s);return s}
  async function run(action:()=>Promise<unknown>){if(running.current)return;running.current=true;setBusy(true);try{await action()}catch(e){setStatus(e instanceof Error?e.message:'Action unavailable. Call directly.')}finally{running.current=false;setBusy(false)}}
  useEffect(()=>{
@@ -80,33 +83,36 @@ export function Emergency({onSetupContact}:{onSetupContact?:()=>void}){
   <View style={{display:helpView==='sos'?'flex':'none',gap:14}}>
   {button(language==='en'?'తెలుగులో SOS':'SOS in English',async()=>{const next=language==='en'?'te':'en';setLanguage(next);if(incident)setMessage(emergencyText(incident,data.profile,Date.now(),next))})}
   <Text style={styles.body}>Emergency numbers open your dialer; automatic police/hospital dispatch is not connected.</Text>
+  <SystemEmergencyHelp/>
   <Text style={styles.label}>EMERGENCY TYPE</Text><View style={styles.row}>{([['manual','Need help'],['unsafe','Feel unsafe'],['accident','Accident'],['medical','Medical']] as const).map(([value,caption])=><Pressable key={value} disabled={!!incident} accessibilityRole="radio" accessibilityState={{checked:type===value}} onPress={()=>setType(value)} style={[styles.pillTab,type===value&&styles.selected]}><Text style={styles.link}>{caption}</Text></Pressable>)}</View>
   {!incident?<Pressable accessibilityRole="button" disabled={!loaded||busy} style={[styles.sos,(!loaded||busy)&&styles.disabled]} onPress={()=>{tapConfirm();void run(begin)}}><Ionicons name="alert-circle" size={18} color="#fff"/><Text style={styles.white}>Activate SOS · 5 second countdown</Text></Pressable>:<View style={styles.panel}>
    <Text accessibilityLiveRegion="assertive" style={styles.title}>{incident.status==='countdown'?`SOS in ${Math.max(0,Math.ceil((incident.deadline-clock)/1000))}s`:'SOS activated'}</Text>
    <Text style={styles.body}>{data.profile.autoCallPrimary?'Your primary contact call will be requested once after the countdown while the app is visible.':'Automatic contact calling is off. Tap a contact or SOS action below.'}</Text>
-   {incident.location?<Text style={styles.body}>● Live GPS: {incident.location.latitude.toFixed(5)}, {incident.location.longitude.toFixed(5)}{incident.location.accuracy===null?'':` (±${Math.round(incident.location.accuracy)} m)`} · {new Date(incident.location.timestamp).toLocaleTimeString()}</Text>:<Text style={styles.body}>{data.profile.shareLocation?'Getting fresh GPS location…':'Location sharing is off — enable it in Profile or tap Refresh below.'}</Text>}
+   <Text style={styles.body}>{locationReadout?.locationText||'Waiting for SOS location.'}</Text><Text style={styles.body}>With permission, SOS updates GPS on this phone. Shared SMS pins are recorded snapshots; use live-sharing setup above for a moving location link.</Text>
    {primaryContact&&<>
     {button(`Call ${primaryContact.name}`,()=>Linking.openURL(`tel:${primaryContact.phone}`))}
-    {button(`Send location SMS to ${primaryContact.name}`,()=>Linking.openURL(smsUrl(primaryContact.phone)))}
+    {button(`Review location SMS to ${primaryContact.name}`,()=>Linking.openURL(smsUrl(primaryContact.phone)))}
    </>}
-   {button('Share live location & SOS',()=>Share.share({message}))}
+   {button('Share SOS location snapshot',()=>Share.share({message}))}
    {incident.status==='activated'&&(()=>{
     const closest=closestByEmergencyType(nearbyPlaces);
     const items=([['Hospital',closest.hospital],['Police',closest.police],['Ambulance',closest.ambulance]] as const).flatMap(([kind,place])=>place?[[kind,place] as const]:[]);
-    const nearQuery=(term:string)=>data.profile.shareLocation&&incident.location?`${term} near ${incident.location.latitude.toFixed(5)},${incident.location.longitude.toFixed(5)}`:`${term} near me`;
+    const nearQuery=(term:string)=>locationReadout?.mapsUrl&&incident.location?`${term} near ${incident.location.latitude.toFixed(5)},${incident.location.longitude.toFixed(5)}`:`${term} near me`;
     return <View style={styles.nearbyStrip}>
-     <Text style={styles.label}>CLOSEST HOSPITALS & POLICE · TAP TO CALL (UNVERIFIED)</Text>
+     <Text style={styles.label}>NEARBY HOSPITALS, POLICE & AMBULANCE · UNVERIFIED</Text>
      {items.map(([kind,place])=><View key={place.id} style={styles.nearbyRow}>
       <Text style={styles.link}>{kind}: {place.name} · {(place.distanceMeters/1000).toFixed(1)} km ({place.source})</Text>
       <View style={styles.row}>
        {place.phone&&<Pressable accessibilityRole="link" style={styles.nearbyCall} onPress={()=>void Linking.openURL(`tel:${place.phone}`).catch(()=>setStatus('Could not open the dialer.'))}><Text style={styles.nearbyCallText}>Call {place.phone}</Text></Pressable>}
+       {place.phone&&<Pressable accessibilityRole="button" style={styles.pillTab} onPress={()=>void reviewEmergencySms({name:place.name,phone:place.phone!},language).catch(e=>setStatus(e instanceof Error?e.message:'Could not prepare SMS. Call instead.'))}><Text style={styles.link}>Review SOS SMS</Text></Pressable>}
        <Pressable accessibilityRole="link" style={styles.pillTab} onPress={()=>void Linking.openURL(place.mapsUrl).catch(()=>setStatus('Could not open Maps.'))}><Text style={styles.link}>Maps pin ↗</Text></Pressable>
       </View>
      </View>)}
-     {!items.length&&<Text style={styles.body}>{data.profile.shareLocation?'Searching nearby hospitals and police within 10 km…':'Enable location sharing or search Google Maps below.'}</Text>}
+     {!items.length&&<Text style={styles.body}>{data.profile.shareLocation?'No nearby listings loaded. Open Nearby help to refresh, or use Google Maps below.':'Enable location sharing or search Google Maps below.'}</Text>}
      <View style={styles.row}>
       <Pressable accessibilityRole="link" style={styles.pillTab} onPress={()=>void Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(nearQuery('hospitals'))}`).catch(()=>setStatus('Could not open Maps.'))}><Text style={styles.link}>Hospitals in Google Maps ↗</Text></Pressable>
       <Pressable accessibilityRole="link" style={styles.pillTab} onPress={()=>void Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(nearQuery('police stations'))}`).catch(()=>setStatus('Could not open Maps.'))}><Text style={styles.link}>Police in Google Maps ↗</Text></Pressable>
+      <Pressable accessibilityRole="link" style={styles.pillTab} onPress={()=>void Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(nearQuery('ambulance services'))}`).catch(()=>setStatus('Could not open Maps.'))}><Text style={styles.link}>Ambulance in Google Maps ↗</Text></Pressable>
      </View>
     </View>;
    })()}

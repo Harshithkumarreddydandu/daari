@@ -361,7 +361,7 @@ function emergencyContacts(input){
 }
 /** @returns {EmergencyLocation|null} */
 function emergencyLocation(fix,now=Date.now()){
- const c=fix?.coords;if(!c||!Number.isFinite(c.latitude)||Math.abs(c.latitude)>90||!Number.isFinite(c.longitude)||Math.abs(c.longitude)>180||!Number.isFinite(fix.timestamp)||fix.timestamp<=0||fix.timestamp>now+5000)return null;
+ const c=fix?.coords;if(!Number.isFinite(now)||!c||!Number.isFinite(c.latitude)||Math.abs(c.latitude)>90||!Number.isFinite(c.longitude)||Math.abs(c.longitude)>180||!Number.isFinite(fix.timestamp)||fix.timestamp<=0||fix.timestamp>now+5000)return null;
  return {latitude:c.latitude,longitude:c.longitude,timestamp:fix.timestamp,accuracy:Number.isFinite(c.accuracy)&&c.accuracy>=0?c.accuracy:null};
 }
 /** @returns {EmergencyIncident} */
@@ -379,9 +379,14 @@ function emergencyTransition(incident,action,now=Date.now()){
 }
 /** @param {EmergencyIncident} incident @param {EmergencyProfile} profile */
 function emergencyText(incident,profile,now=Date.now(),language='en'){
- const telugu=language==='te';const lines=[telugu?`అత్యవసరం: ${profile.name||'నాకు'} సహాయం కావాలి. దయచేసి ఫోన్ చేయండి.`:`Emergency: ${profile.name||'I'} may need help. Please call and coordinate emergency assistance.`,`Incident: ${incident.id} · ${incident.type} · ${new Date(incident.createdAt).toISOString()}`];
- if(profile.shareLocation&&incident.location){const p=incident.location;lines.push(`${now-p.timestamp>120000?'LAST KNOWN LOCATION':'Location'}: https://www.google.com/maps?q=${p.latitude},${p.longitude}`,`Recorded: ${new Date(p.timestamp).toISOString()} · age ${Math.max(0,Math.floor((now-p.timestamp)/1000))}s · accuracy ${p.accuracy===null?'unknown':`±${Math.round(p.accuracy)} m`}`)}else lines.push('Location not included.');
+ const telugu=language==='te';
+ const reason=incident.type==='accident'?(telugu?'ప్రమాదం జరిగిందని తెలియజేస్తున్నాను. ':'An accident has been reported. '):incident.type==='possible-accident'?(telugu?'ప్రమాదం జరిగి ఉండవచ్చని ఫోన్ గుర్తించింది; ఇంకా నిర్ధారణ కాలేదు. ':'Possible accident detected by the phone; not confirmed. '):'';
+ const recordedAt=Number.isFinite(incident.createdAt)&&Number.isFinite(new Date(incident.createdAt).getTime())?new Date(incident.createdAt).toISOString():'Time unavailable';
+ const pin=profile.shareLocation&&incident.location?emergencyLocation({coords:incident.location,timestamp:incident.location.timestamp},now):null;
+ const lines=[reason+(telugu?`అత్యవసరం: ${profile.name||'నాకు'} సహాయం కావాలి. దయచేసి ఫోన్ చేయండి.`:`Emergency: ${profile.name||'I'} may need help. Please call and coordinate emergency assistance.`),`Incident: ${incident.id} · ${incident.type} · ${recordedAt}`];
+ if(pin){const p=pin;lines.push(`${now-p.timestamp>120000?'LAST KNOWN LOCATION':'Location'}: https://www.google.com/maps?q=${p.latitude},${p.longitude}`,`Recorded: ${new Date(p.timestamp).toISOString()} · age ${Math.max(0,Math.floor((now-p.timestamp)/1000))}s · accuracy ${p.accuracy===null?'unknown':`±${Math.round(p.accuracy)} m`}`)}else lines.push('Location not included.');
  if(profile.shareMedical){lines.push('User-provided medical details (unverified):');if(profile.bloodGroup)lines.push(`Blood group: ${profile.bloodGroup}`);if(profile.allergies)lines.push(`Allergies: ${profile.allergies}`);if(profile.notes)lines.push(`Notes: ${profile.notes}`)}
+ if(pin)lines.push(telugu?'ఈ పిన్ రికార్డ్ చేసిన సమయానికి చెందినది; ఇది లైవ్ ట్రాకింగ్ లింక్ కాదు.':'This pin is a recorded location snapshot, not a live tracking link.');
  return lines.join('\n');
 }
 /** @returns {ReturnType<typeof emergencyDefaults>} */

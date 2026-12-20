@@ -1,5 +1,5 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {AppState,Linking,Platform,Pressable,StyleSheet,Text,View,Vibration} from 'react-native';
+import {AppState,Platform,Pressable,StyleSheet,Text,View,Vibration} from 'react-native';
 import {Accelerometer,Gyroscope} from 'expo-sensors';
 import * as Location from 'expo-location';
 import * as Crypto from 'expo-crypto';
@@ -7,6 +7,7 @@ import * as Notifications from 'expo-notifications';
 import {accidentInitial,accidentSample} from './accident-model.mjs';
 import {createMonitorLifecycle} from './monitor-lifecycle.mjs';
 import {withTimeout} from './async-operation.mjs';
+import {SystemEmergencyHelp} from './SystemEmergencyHelp';
 import {emergencyCreate,emergencyLocation} from './emergency-model.mjs';
 import {startEmergencyTracking} from './emergency-background';
 import {readEmergency,updateEmergency} from './emergency-storage';
@@ -67,14 +68,7 @@ export function AccidentMonitor({onOpenContacts}:{onOpenContacts?:()=>void}){
   {!!onOpenContacts&&<Pressable accessibilityRole="button" style={s.secondary} onPress={onOpenContacts}><Text style={s.link}>Set up primary contact & calling</Text></Pressable>}
   <Text style={s.note}>• Detects speed + strong impact + spin + stop while open{"\n"}• Starts 30s SOS countdown (background/lock-screen unavailable){"\n"}• Enable "Call primary contact" under Trusted contacts for Android auto-call</Text>
   <Pressable accessibilityRole="switch" accessibilityState={{checked:enabled,disabled:starting}} disabled={starting} style={[s.primary,enabled&&s.stop]} onPress={()=>{if(enabled)stop('Monitoring disabled.');else void start()}}><Text style={[s.primaryText,enabled&&s.stopText]}>{starting?'Starting monitor…':enabled?'Stop foreground monitor':'Opt in & start monitor'}</Text></Pressable>
-  <View style={s.shortcutBox}>
-   <Text style={s.subhead}>Side / Power button (3x) SOS</Text>
-   <Text style={s.body}>{Platform.OS==='ios'?'iOS reserves Side-button 3x/5x presses for Apple Accessibility & Emergency SOS. You can assign Action Button or Back Tap (Shortcuts app) to open daari://sos.':'Android reserves Power-button 3x/5x presses for built-in System 112 SOS in phone Settings. Apps cannot intercept Power button presses while locked.'}</Text>
-   <View style={s.row}>
-    <Pressable accessibilityRole="button" style={s.secondary} onPress={()=>void Linking.openSettings().catch(()=>setStatus('Open phone Safety & emergency settings manually.'))}><Text style={s.link}>Phone settings ↗</Text></Pressable>
-    <Pressable accessibilityRole="link" style={s.sosBtn} onPress={()=>void Linking.openURL('tel:112').catch(()=>setStatus('Dial 112 manually.'))}><Text style={s.sosText}>Call 112</Text></Pressable>
-   </View>
-  </View>
+  <SystemEmergencyHelp/>
  </View>;
 }
 const s=StyleSheet.create({panel:{gap:12,padding:16,borderRadius:16,backgroundColor:'#f3eddb'},headerRow:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8,flexWrap:'wrap'},title:{fontSize:20,fontWeight:'700',color:'#183f35'},badge:{backgroundColor:'#e3d8b8',paddingHorizontal:10,paddingVertical:4,borderRadius:999},badgeOn:{backgroundColor:'#183f35'},badgeText:{fontSize:10,fontWeight:'700',color:'#6b4b16'},badgeTextOn:{color:'#ddf5a1'},body:{fontSize:14,lineHeight:21,color:'#40594c'},note:{fontSize:13,lineHeight:20,color:'#526349'},primary:{padding:15,minHeight:48,borderRadius:14,backgroundColor:'#183f35',alignItems:'center',justifyContent:'center'},primaryText:{color:'#fff',fontWeight:'700',fontSize:15},stop:{backgroundColor:'#fff',borderWidth:1,borderColor:'#973f29'},stopText:{color:'#973f29'},shortcutBox:{gap:8,padding:12,borderRadius:12,backgroundColor:'#fff',borderWidth:1,borderColor:'#e4dac0'},subhead:{fontSize:14,fontWeight:'700',color:'#183f35'},row:{flexDirection:'row',flexWrap:'wrap',gap:8},secondary:{flex:1,minWidth:120,padding:12,minHeight:44,borderRadius:12,borderWidth:1,borderColor:'#cfdbc4',alignItems:'center',justifyContent:'center'},link:{color:'#183f35',fontWeight:'700',fontSize:13},sosBtn:{paddingHorizontal:16,paddingVertical:12,minHeight:44,borderRadius:12,backgroundColor:'#aa342e',alignItems:'center',justifyContent:'center'},sosText:{color:'#fff',fontWeight:'700',fontSize:13}});

@@ -38,9 +38,9 @@ export function responderCallCard(incident,profile,now=Date.now(),language='en')
  const p=safeProfile.shareLocation?incident.location:null;
  let locationText='Location sharing is off or GPS fix is not available yet.';
  /** @type {string|null} */let mapsUrl=null;
- if(p&&validPoint(p)){
-  const stale=Number.isFinite(p.timestamp)&&now-p.timestamp>120000;
-  const accuracy=p.accuracy===null?'accuracy unknown':`±${Math.round(p.accuracy)} m`;
+ if(p&&validPoint(p)&&Number.isFinite(p.timestamp)&&p.timestamp>0&&Number.isFinite(now)&&p.timestamp<=now+5000){
+  const stale=now-p.timestamp>120000;
+  const accuracy=Number.isFinite(p.accuracy)&&p.accuracy>=0?`±${Math.round(p.accuracy)} m`:'accuracy unknown';
   locationText=`GPS: ${p.latitude.toFixed(5)}, ${p.longitude.toFixed(5)} (${accuracy})${stale?' · last known (>2 min old)':''}`;
   mapsUrl=`https://www.google.com/maps?q=${p.latitude},${p.longitude}`;
  }

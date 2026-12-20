@@ -42,3 +42,9 @@ test('responderCallCard respects sharing consent and marks stale locations hones
  assert.match(shared?.shareText||'',/google\.com\/maps/);
  assert.equal(responderCallCard({...incident,status:'resolved'},{name:'',bloodGroup:'',allergies:'',notes:'',shareLocation:true,shareMedical:true,autoCallPrimary:false},now),null);
 });
+test('responder location pins reject invalid and future timestamps',()=>{
+ const now=1700000200000,profile={name:'',bloodGroup:'',allergies:'',notes:'',shareLocation:true,shareMedical:false,autoCallPrimary:false};
+ const incident={id:'pin',type:'accident',createdAt:now,deadline:now,status:'activated',location:{latitude:17,longitude:78,accuracy:10,timestamp:now},events:[]};
+ for(const timestamp of [NaN,0,now+60000])assert.equal(responderCallCard({...incident,location:{...incident.location,timestamp}},profile,now).mapsUrl,null);
+ assert.match(responderCallCard({...incident,location:{...incident.location,accuracy:NaN}},profile,now).locationText,/accuracy unknown/);
+});
