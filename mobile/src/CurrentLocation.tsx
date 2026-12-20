@@ -4,7 +4,7 @@ import {Ionicons} from '@expo/vector-icons';
 import * as Location from 'expo-location';
 import {distanceMeters} from './alarm-engine.mjs';
 import {isEmulator} from './device-location';
-import {trustworthyLocation} from './location-model.mjs';
+import {friendlyGpsError,trustworthyLocation} from './location-model.mjs';
 import {withTimeout} from './async-operation.mjs';
 export function CurrentLocation({onFix,compact=false}:{onFix:(fix:Location.LocationObject)=>void,compact?:boolean}){
  const [fix,setFix]=useState<Location.LocationObject|null>(null),[place,setPlace]=useState(''),[status,setStatus]=useState('Finding GPS…'),[now,setNow]=useState(Date.now());
@@ -32,7 +32,7 @@ export function CurrentLocation({onFix,compact=false}:{onFix:(fix:Location.Locat
    const subscription=await Location.watchPositionAsync({accuracy:Location.Accuracy.High,timeInterval:3000,distanceInterval:0},receive);
    if(!alive.current||sequence!==epoch.current){subscription.remove();return}watcher.current=subscription;
    receive(await withTimeout(Location.getCurrentPositionAsync({accuracy:Location.Accuracy.High}),20000,'GPS timed out. Try outdoors.'));
-  }catch(error){if(alive.current&&sequence===epoch.current)setStatus(trustworthyLocation(lastFix.current)?'GPS connected':error instanceof Error?error.message:'GPS unavailable.')}
+  }catch(error){if(alive.current&&sequence===epoch.current)setStatus(trustworthyLocation(lastFix.current)?'GPS connected':friendlyGpsError(error))}
  }
  useEffect(()=>{
   alive.current=true;void start(true);

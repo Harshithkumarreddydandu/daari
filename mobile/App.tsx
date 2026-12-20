@@ -42,6 +42,7 @@ type Health=Awaited<ReturnType<typeof getHealth>>;
 export default function App(){return <SafeAreaProvider><DaariApp/></SafeAreaProvider>}
 function DaariApp(){
   const [showReveal,setShowReveal]=useState(true);
+  const [welcomeBlocking,setWelcomeBlocking]=useState(true);
   const [urgentEmergency,setUrgentEmergency]=useState(false);
   const [contactSetupRequest,setContactSetupRequest]=useState(0);
   const [currentFix,setCurrentFix]=useState<LocationObject|null>(null);
@@ -112,8 +113,8 @@ function DaariApp(){
   return <View style={[styles.root,showReveal&&!skipReveal&&{backgroundColor:'#0d261f'}]}>
     <StatusBar barStyle={showReveal&&!skipReveal?'light-content':'dark-content'}/>
     <SafeAreaView style={styles.safe}>
-    <AccountWelcome allowed={!showReveal&&!skipReveal&&!alarm&&!urgentEmergency} onRefresh={()=>void refresh()}/>
-    <EmergencyContactSetup request={contactSetupRequest}/>
+    <AccountWelcome allowed={!showReveal&&!skipReveal&&!alarm&&!urgentEmergency} onRefresh={()=>void refresh()} onBlockingChange={setWelcomeBlocking}/>
+    <EmergencyContactSetup request={contactSetupRequest} allowed={!showReveal&&!skipReveal&&!welcomeBlocking&&!alarm&&!urgentEmergency}/>
     <UserGuide visible={guideOpen} onClose={()=>setGuideOpen(false)}/>
     {mapOpen&&<MapPicker travelMode={mode} currentFix={currentFix} initial={aiDraft?{...aiDraft.point,label:aiDraft.point.label}:latitude.trim()&&longitude.trim()&&validPoint({latitude:Number(latitude),longitude:Number(longitude)})?{latitude:Number(latitude),longitude:Number(longitude),label}:null} onClose={()=>{setMapOpen(false);setAiDraft(null)}} onChoose={point=>{if(aiDraft){setMode(aiDraft.mode);if(aiDraft.radiusMeters!==null)setRadius(String(aiDraft.radiusMeters));setAiDraft(null)}setLabel(point.label);setLatitude(String(point.latitude));setLongitude(String(point.longitude));setTested(false);setMessage('');setMapOpen(false)}}/>}
     <View style={styles.topbar}><Brand/><Pressable accessibilityRole="button" accessibilityLabel="Open account and settings" style={styles.secondary} onPress={()=>setTab('settings')}><Ionicons name="person-circle-outline" size={25} color="#183f35"/></Pressable><Pressable accessibilityRole="button" accessibilityLabel="How to use Daari" style={styles.secondary} onPress={()=>setGuideOpen(true)}><Ionicons name="help-circle-outline" size={25} color="#183f35"/></Pressable></View>

@@ -51,3 +51,18 @@ export function approachSummary(alarm,liveDistance,health){
  if(liveDistance<=alarm.radiusMeters*1.5)return {badge:'ALMOST IN ZONE',tone:'confirm',ratio,detail:'Approaching your selected alert radius.'};
  return {badge:'● LIVE TRACKING',tone:'live',ratio,detail:health.reason};
 }
+
+/**
+ * Map raw native location exceptions into clear user-facing guidance while preserving intentional prompts.
+ * @param {unknown} error
+ * @returns {string}
+ */
+export function friendlyGpsError(error){
+ const raw=error instanceof Error?error.message:typeof error==='string'?error:'';
+ const text=raw.trim();
+ if(!text)return 'GPS unavailable right now. Check Location is on and tap Refresh.';
+ if(/kCLErrorDomain|getCurrentPositionAsync|Cannot obtain current location|Location provider is unavailable|NSLocation/i.test(text)){
+  return 'Waiting for GPS signal. Check Location is on or move near a window, then tap Refresh.';
+ }
+ return text;
+}

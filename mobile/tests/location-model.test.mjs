@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {approachSummary,locationPrecisionStatus,resolveLiveDistance} from '../src/location-model.mjs';
+import {approachSummary,friendlyGpsError,locationPrecisionStatus,resolveLiveDistance} from '../src/location-model.mjs';
 import {createAlarm,evaluateFix} from '../src/alarm-engine.mjs';
 
 test('detects denied, approximate, and precise location permissions across Android and iOS',()=>{
@@ -47,4 +47,10 @@ test('computes honest approach status badges and bounded progress ratios',()=>{
   assert.equal(near.tone,'confirm');assert.ok(near.ratio>0.9&&near.ratio<=1);
   const triggered=approachSummary({...alarm,triggeredAt:120000,health:'triggered'},1200,{healthy:false,reason:'Requested'});
   assert.equal(triggered.tone,'alert');assert.equal(triggered.ratio,1);
+});
+
+test('formats raw native GPS errors clearly while keeping intentional permission prompts',()=>{
+  assert.equal(friendlyGpsError(new Error('Allow location to detect where you are.')),'Allow location to detect where you are.');
+  assert.match(friendlyGpsError(new Error("Calling the 'getCurrentPositionAsync' function has failed -> Caused by: Cannot obtain current location -> (kCLErrorDomain error 0.)")),/Waiting for GPS signal/);
+  assert.match(friendlyGpsError(null),/GPS unavailable/);
 });
