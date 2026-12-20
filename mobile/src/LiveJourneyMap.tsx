@@ -12,7 +12,7 @@ import {journeyDistance,journeyMode} from './journey-options.mjs';
 import {trustworthyLocation} from './location-model.mjs';
 import {mapStyle,mapTileAttribution} from './map-tiles';
 import {destinationCirclePolygon,shouldReroute,validRouteGeometry} from './route-model.mjs';
-import {loadSafetyOrigin,safetyApi} from './safety-api';
+import {loadTravelOrigin,travelApi} from './travel-api';
 
 type RouteState={
  coordinates:[number,number][];
@@ -78,10 +78,10 @@ export function LiveJourneyMap({alarm,currentFix,onLocate}:Props){
    return ()=>{alive.current=false};
   }
   setRoutingCapable(null);
-  void loadSafetyOrigin().then(origin=>{
+  void loadTravelOrigin().then(origin=>{
    if(!alive.current)return;
    if(!origin){setRoutingCapable(false);return}
-   return safetyApi('/api/travel/capabilities').then(caps=>{
+   return travelApi('/api/travel/capabilities').then(caps=>{
     if(!alive.current)return;
     setRoutingCapable(caps?.roadRouting===true);
    });
@@ -98,7 +98,7 @@ export function LiveJourneyMap({alarm,currentFix,onLocate}:Props){
   setRouteNotice(reason==='off-route'?'Bus took another road — re-routing…':reason==='manual'?'Updating road route…':'Finding road route…');
   try{
    const origin={latitude:fix!.coords.latitude,longitude:fix!.coords.longitude};
-   const data=await safetyApi('/api/travel/route',{origin,destination:alarm.destination,mode:'driving',geometry:true});
+   const data=await travelApi('/api/travel/route',{origin,destination:alarm.destination,mode:'driving',geometry:true});
    if(!alive.current)return;
    if(validRouteGeometry(data?.geometry)){
     offRouteCount.current=0;
