@@ -44,7 +44,29 @@ services:
         sync: false
       - key: DAARI_SUPPORT_EMAIL
         sync: false
+      - key: DAARI_SUPPORT_PHONE
+        sync: false
       - key: DAARI_POLICY_EFFECTIVE_DATE
         sync: false
       - key: DAARI_BACKUP_RETENTION_NOTICE
+        sync: false
+      - key: OSRM_BASE_URL
+        sync: false
+      - key: MAPBOX_ACCESS_TOKEN
+        sync: false
+      - key: MAPBOX_PERMANENT_GEOCODING
+        value: "false"
+      - key: GOOGLE_PLACES_API_KEY
+        sync: false
+      - key: PUBLIC_MAP_TILE_URL
+        sync: false
+      - key: PUBLIC_MAP_ATTRIBUTION
+        sync: false
+      - key: SAFETY_GATEWAY_ENABLED
+        value: "false"
+      - key: SAFETY_GATEWAY_URL
+        sync: false
+      - key: SAFETY_GATEWAY_TOKEN
+        sync: false
+      - key: SAFETY_WEBHOOK_SECRET
         sync: false

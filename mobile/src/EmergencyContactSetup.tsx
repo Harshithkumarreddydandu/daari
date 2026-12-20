@@ -11,10 +11,12 @@ import type {CountryCode} from 'libphonenumber-js';
 import {emergencyContacts} from './emergency-model.mjs';
 import {requestContactCallPermission} from './emergency-call';
 const SEEN='daari-emergency-setup-seen-v1';
-export function EmergencyContactSetup({request=0,allowed=true}:{request?:number,allowed?:boolean}){
+export function EmergencyContactSetup({request=0,allowed=true,onBlockingChange}:{request?:number,allowed?:boolean,onBlockingChange?:(blocking:boolean)=>void}){
  const [country,setCountry]=useState<CountryCode>('IN');
+ const [checked,setChecked]=useState(false);
  const [open,setOpen]=useState(false),[name,setName]=useState(''),[phone,setPhone]=useState(''),[location,setLocation]=useState(true),[call,setCall]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('');
- useEffect(()=>{void Promise.all([readEmergency(),AsyncStorage.getItem(SEEN)]).then(([s,seen])=>{if(!s.contacts.length&&!seen&&!s.incidents.some(i=>['countdown','activated'].includes(i.status)))setOpen(true)}).catch(()=>{})},[]);
+ useEffect(()=>{void Promise.all([readEmergency(),AsyncStorage.getItem(SEEN)]).then(([s,seen])=>{if(!s.contacts.length&&!seen&&!s.incidents.some(i=>['countdown','activated'].includes(i.status)))setOpen(true)}).catch(()=>{}).finally(()=>setChecked(true))},[]);
+ useEffect(()=>{onBlockingChange?.(!checked||open)},[checked,open,onBlockingChange]);
  useEffect(()=>{if(request>0){setName('');setPhone('');setCountry('IN');setError('');setOpen(true)}},[request]);
  async function close(){await AsyncStorage.setItem(SEEN,'1').catch(()=>{});setOpen(false)}
  async function save(){if(busy)return;setBusy(true);setError('');try{

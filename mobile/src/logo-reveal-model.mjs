@@ -14,3 +14,19 @@ export function shouldSkipLogoReveal({ alarmTriggered = false, emergencyActive =
 export function revealDurationMs(reducedMotion = false) {
   return reducedMotion ? REDUCED_MOTION_REVEAL_MS : LOGO_REVEAL_DURATION_MS;
 }
+
+/**
+ * Defer initial GPS permission prompts until launch reveal and onboarding modals finish,
+ * unless an active journey alarm or SOS emergency requires immediate tracking.
+ */
+export function shouldStartForegroundLocation({
+  showReveal = false,
+  skipReveal = false,
+  welcomeBlocking = false,
+  contactBlocking = false,
+  hasAlarm = false,
+  urgentEmergency = false,
+} = {}) {
+  if (skipReveal || hasAlarm || urgentEmergency) return true;
+  return !showReveal && !welcomeBlocking && !contactBlocking;
+}

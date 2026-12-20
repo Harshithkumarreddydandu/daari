@@ -9,7 +9,7 @@ import {Alert,AppState,Image,Linking,Platform,Pressable,ScrollView,Share,StatusB
 import {Ionicons} from '@expo/vector-icons';
 import {SafeAreaProvider,SafeAreaView} from 'react-native-safe-area-context';
 import {LogoReveal} from './src/LogoReveal';
-import {shouldSkipLogoReveal} from './src/logo-reveal-model.mjs';
+import {shouldSkipLogoReveal,shouldStartForegroundLocation} from './src/logo-reveal-model.mjs';
 import {tapSelection,tapSuccess} from './src/motion';
 import {recordEmergencyFix} from './src/emergency-background';
 import {CurrentLocation} from './src/CurrentLocation';
@@ -44,6 +44,7 @@ export default function App(){return <SafeAreaProvider><DaariApp/></SafeAreaProv
 function DaariApp(){
   const [showReveal,setShowReveal]=useState(true);
   const [welcomeBlocking,setWelcomeBlocking]=useState(true);
+  const [contactBlocking,setContactBlocking]=useState(true);
   const [urgentEmergency,setUrgentEmergency]=useState(false);
   const [contactSetupRequest,setContactSetupRequest]=useState(0);
   const [locateRequest,setLocateRequest]=useState(0);
@@ -111,6 +112,7 @@ function DaariApp(){
   const approach=approachSummary(alarm,liveDistance,health);
   const selected=!!latitude.trim()&&!!longitude.trim()&&validPoint({latitude:Number(latitude),longitude:Number(longitude)});
   const skipReveal=shouldSkipLogoReveal({alarmTriggered:!!alarm?.triggeredAt,emergencyActive:urgentEmergency});
+  const allowForegroundLocation=shouldStartForegroundLocation({showReveal,skipReveal,welcomeBlocking,contactBlocking,hasAlarm:!!alarm,urgentEmergency});
   useEffect(()=>{
     if(!alarm?.triggeredAt){stopAlertVibration();return}
     triggerAlertVibration(true);
@@ -121,7 +123,7 @@ function DaariApp(){
     <StatusBar barStyle={showReveal&&!skipReveal?'light-content':'dark-content'}/>
     <SafeAreaView style={styles.safe}>
     <AccountWelcome allowed={!showReveal&&!skipReveal&&!alarm&&!urgentEmergency} onRefresh={()=>void refresh()} onBlockingChange={setWelcomeBlocking}/>
-    <EmergencyContactSetup request={contactSetupRequest} allowed={!showReveal&&!skipReveal&&!welcomeBlocking&&!alarm&&!urgentEmergency}/>
+    <EmergencyContactSetup request={contactSetupRequest} allowed={!showReveal&&!skipReveal&&!welcomeBlocking&&!alarm&&!urgentEmergency} onBlockingChange={setContactBlocking}/>
     <UserGuide visible={guideOpen} onClose={()=>setGuideOpen(false)}/>
     {mapOpen&&<MapPicker travelMode={mode} currentFix={currentFix} initial={aiDraft?{...aiDraft.point,label:aiDraft.point.label}:latitude.trim()&&longitude.trim()&&validPoint({latitude:Number(latitude),longitude:Number(longitude)})?{latitude:Number(latitude),longitude:Number(longitude),label}:null} onClose={()=>{setMapOpen(false);setAiDraft(null)}} onChoose={point=>{if(aiDraft){setMode(aiDraft.mode);if(aiDraft.radiusMeters!==null)setRadius(String(aiDraft.radiusMeters));setAiDraft(null)}setLabel(point.label);setLatitude(String(point.latitude));setLongitude(String(point.longitude));setTested(false);setMessage('');setMapOpen(false)}}/>}
     <View style={styles.topbar}><Brand/><Pressable accessibilityRole="button" accessibilityLabel="Open account and settings" style={styles.secondary} onPress={()=>setTab('settings')}><Ionicons name="person-circle-outline" size={25} color="#183f35"/></Pressable><Pressable accessibilityRole="button" accessibilityLabel="How to use Daari" style={styles.secondary} onPress={()=>setGuideOpen(true)}><Ionicons name="help-circle-outline" size={25} color="#183f35"/></Pressable></View>
@@ -131,7 +133,7 @@ function DaariApp(){
     {tab!=='journey'&&<Text style={styles.body}>{tab==='places'?'Choose a saved place, review your alert, then start.':tab==='history'?'Choose a past journey to set it up again.':tab==='help'?'Call for help or prepare a message for someone you trust.':'Sign in, manage your saved places and make Daari yours.'}</Text>}
     <View style={{display:tab==='help'?'flex':'none'}}><Emergency onSetupContact={()=>setContactSetupRequest(v=>v+1)}/></View>
     {tab==='settings'&&<><CloudSettings onRefresh={()=>void refresh()}/><Readiness/><PrivacyInfo/><Pressable accessibilityRole="button" style={styles.secondary} onPress={()=>setGuideOpen(true)}><Text style={styles.secondaryText}>User guide · English / తెలుగు</Text></Pressable><Pressable accessibilityRole="button" style={styles.secondary} onPress={()=>setTab('help')}><Text style={styles.secondaryText}>Emergency contacts & car/crash alerts</Text></Pressable></>}
-    <View style={{display:tab==='journey'?'flex':'none'}}><CurrentLocation compact refreshRequest={locateRequest} onFix={fix=>{setCurrentFix(fix);void recordEmergencyFix(fix).catch(()=>{});if(health.alarm)void recordForegroundFix(fix).then(refresh).catch(()=>setMessage('Could not update the destination alert. Check location permissions.'))}}/></View>
+    <View style={{display:tab==='journey'?'flex':'none'}}><CurrentLocation compact allowed={allowForegroundLocation} refreshRequest={locateRequest} onFix={fix=>{setCurrentFix(fix);void recordEmergencyFix(fix).catch(()=>{});if(health.alarm)void recordForegroundFix(fix).then(refresh).catch(()=>setMessage('Could not update the destination alert. Check location permissions.'))}}/></View>
     {tab==='journey'&&!alarm&&<LiveLocationMap fix={currentFix} pinned={selected?{latitude:Number(latitude),longitude:Number(longitude),label}:null} onLocate={()=>setLocateRequest(v=>v+1)} onOpenMap={()=>setMapOpen(true)} onUsePin={point=>{setLabel(point.label);setLatitude(String(point.latitude));setLongitude(String(point.longitude));setTested(false);setMessage('')}}/>}
     {tab==='journey'&&(alarm?<View style={[styles.card,sleepView&&styles.sleepCard]}>
       {sleepView&&<View style={styles.sleepHeroFrame}><Image accessible={false} source={require('./assets/brand/sleep-horizon.jpg')} resizeMode="cover" style={styles.sleepHeroArt}/><View style={sOverlay.sleepBadge}><Text style={sOverlay.sleepBadgeText}>NIGHT SLEEP GUARD · LOW GLARE</Text></View></View>}

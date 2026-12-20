@@ -6,7 +6,7 @@ import {distanceMeters} from './alarm-engine.mjs';
 import {isEmulator} from './device-location';
 import {friendlyGpsError,trustworthyLocation} from './location-model.mjs';
 import {withTimeout} from './async-operation.mjs';
-export function CurrentLocation({onFix,compact=false,refreshRequest=0}:{onFix:(fix:Location.LocationObject)=>void,compact?:boolean,refreshRequest?:number}){
+export function CurrentLocation({onFix,compact=false,refreshRequest=0,allowed=true}:{onFix:(fix:Location.LocationObject)=>void,compact?:boolean,refreshRequest?:number,allowed?:boolean}){
  const [fix,setFix]=useState<Location.LocationObject|null>(null),[place,setPlace]=useState(''),[status,setStatus]=useState('Finding GPS…'),[now,setNow]=useState(Date.now());
  const watcher=useRef<Location.LocationSubscription|null>(null),epoch=useRef(0),alive=useRef(true),callback=useRef(onFix),named=useRef(false),lastFix=useRef<Location.LocationObject|null>(null),lastNamed=useRef<{latitude:number,longitude:number,time:number}|null>(null),permGranted=useRef(false),pollingFix=useRef(false);callback.current=onFix;
  async function start(request=false){
@@ -36,7 +36,9 @@ export function CurrentLocation({onFix,compact=false,refreshRequest=0}:{onFix:(f
   }catch(error){if(alive.current&&sequence===epoch.current)setStatus(trustworthyLocation(lastFix.current)?'GPS connected':friendlyGpsError(error))}
  }
  useEffect(()=>{
-  alive.current=true;void start(true);
+  alive.current=true;
+  if(!allowed){epoch.current++;watcher.current?.remove();watcher.current=null;return()=>{alive.current=false;epoch.current++;watcher.current?.remove()}}
+  void start(true);
   const timer=setInterval(()=>{
    const ts=Date.now();
    setNow(ts);
@@ -53,8 +55,8 @@ export function CurrentLocation({onFix,compact=false,refreshRequest=0}:{onFix:(f
   },3000);
   const app=AppState.addEventListener('change',state=>{if(state==='active'){named.current=false;void start()}else{epoch.current++;watcher.current?.remove();watcher.current=null}});
   return()=>{alive.current=false;epoch.current++;watcher.current?.remove();clearInterval(timer);app.remove()};
- },[]);
- useEffect(()=>{if(refreshRequest>0){named.current=false;setPlace('');void start(true)}},[refreshRequest]);
+ },[allowed]);
+ useEffect(()=>{if(refreshRequest>0&&allowed){named.current=false;setPlace('');void start(true)}},[refreshRequest,allowed]);
  const fresh=trustworthyLocation(fix,now),simulated=isEmulator||fix?.mocked===true;
  const searching=!fix&&/finding|waiting/i.test(status);
  if(compact){

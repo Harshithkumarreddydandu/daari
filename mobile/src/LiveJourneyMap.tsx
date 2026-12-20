@@ -4,6 +4,7 @@ import {Ionicons} from '@expo/vector-icons';
 import {Camera,GeoJSONSource,Layer,Map,ViewAnnotation} from '@maplibre/maplibre-react-native';
 import type {CameraRef,LngLatBounds} from '@maplibre/maplibre-react-native';
 import type {LocationObject} from 'expo-location';
+import {distanceMeters} from './alarm-engine.mjs';
 import type {Alarm} from './alarm-engine.mjs';
 import {LivePositionLayers} from './LivePositionLayers';
 import {followLocationTarget,liveMapPosition} from './live-map-model.mjs';
@@ -132,6 +133,7 @@ export function LiveJourneyMap({alarm,currentFix,onLocate}:Props){
 
  const freshPos=liveMapPosition(currentFix,now);
  const freshUser=!!freshPos;
+ const straightAway=freshPos?distanceMeters(freshPos.point,alarm.destination):null;
  const zoneGeoJSON=useMemo(()=>destinationCirclePolygon(alarm.destination,alarm.radiusMeters),[alarm.destination.latitude,alarm.destination.longitude,alarm.radiusMeters]);
  const routeGeoJSON=useMemo(()=>route?{type:'Feature' as const,properties:{},geometry:{type:'LineString' as const,coordinates:route.coordinates}}:null,[route]);
  const straightGeoJSON=useMemo(()=>freshPos?{type:'Feature' as const,properties:{},geometry:{type:'LineString' as const,coordinates:[freshPos.coordinate,[alarm.destination.longitude,alarm.destination.latitude]]}}:null,[freshPos?.point.latitude,freshPos?.point.longitude,alarm.destination.latitude,alarm.destination.longitude]);
@@ -192,7 +194,7 @@ export function LiveJourneyMap({alarm,currentFix,onLocate}:Props){
     </Map>
     <View style={s.liveBadge}>
      <View style={[s.liveDot,freshUser?s.liveDotOn:s.liveDotWait]}/>
-     <Text style={s.liveBadgeText}>{freshUser?(following?'FOLLOWING':'LIVE GPS'):'FINDING GPS'}</Text>
+     <Text style={s.liveBadgeText}>{freshUser?(following?'FOLLOWING':'LIVE GPS'):'FINDING GPS'}{straightAway!==null?` · ${journeyDistance(straightAway)} away`:''}</Text>
     </View>
     <Pressable accessibilityRole="button" accessibilityLabel="Follow my live location" accessibilityState={{selected:following}} style={({pressed})=>[s.locateFab,following&&s.locateFabActive,pressed&&s.pressed]} onPress={followMe}>
      <Ionicons name={following?'navigate':'locate'} size={21} color={following?'#ffffff':'#2563eb'}/>
