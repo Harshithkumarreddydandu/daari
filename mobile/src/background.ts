@@ -5,16 +5,17 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
 import * as Notifications from 'expo-notifications';
-import {Platform,Vibration} from 'react-native';
+import {Platform} from 'react-native';
 import {createAlarm,distanceMeters,evaluateFix,parseAlarm,validPoint} from './alarm-engine.mjs';
+import {playTestAlarmAudio,startLoopAlarmAudio,stopAlarmAudio} from './alarm-audio';
 import {journeyDistance} from './journey-options.mjs';
 import {locationPrecisionStatus} from './location-model.mjs';
 import {withTimeout} from './async-operation.mjs';
 import type {Alarm,Point} from './alarm-engine.mjs';
 
 const TASK='daari-destination-location-v1',KEY='daari-native-alarm-v1',LEGACY_CHANNELS=['daari-destination-v1','daari-destination-v2'],CHANNEL='daari-destination-v3',CATEGORY='daari-destination',ALARM_SOUND='daari_alarm.wav';
-export function triggerAlertVibration(loop=false){try{Vibration?.vibrate?.(loop?[0,800,400,800]:[0,500,200,500,200,800],loop)}catch{}}
-export function stopAlertVibration(){try{Vibration?.cancel?.()}catch{}}
+export function triggerAlertVibration(loop=false){if(loop)void startLoopAlarmAudio();else void playTestAlarmAudio()}
+export function stopAlertVibration(){stopAlarmAudio()}
 let pending:Promise<unknown>=Promise.resolve();
 function exclusive<T>(action:()=>Promise<T>):Promise<T>{const next=pending.then(action,action);pending=next.catch(()=>{});return next}
 async function store(alarm:Alarm|null){if(alarm)await AsyncStorage.setItem(KEY,JSON.stringify(alarm));else await AsyncStorage.removeItem(KEY)}
@@ -44,6 +45,7 @@ export async function configureNotifications(){
 }
 async function notify(alarm:Alarm){
   const zone=journeyDistance(alarm.radiusMeters);
+  void startLoopAlarmAudio();
   for(const request of arrivalRequests(alarm.id)){
     await Notifications.scheduleNotificationAsync({
       identifier:request.identifier,
@@ -107,7 +109,7 @@ export async function testNotification(){
     await Notifications.cancelScheduledNotificationAsync(id).catch(()=>{});
     await Notifications.dismissNotificationAsync(id).catch(()=>{});
   }
-  triggerAlertVibration(false);
+  const audioStatus=await playTestAlarmAudio();
   const content={
     title:'Daari sound & vibration test',
     body:'Check that you can hear the wake-up chime and feel vibration. Phone volume, Silent/Focus and DND still apply.',
@@ -124,6 +126,7 @@ export async function testNotification(){
     content:{...content,title:'Daari lock-screen alert test'},
     trigger:{type:Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,seconds:5,...(Platform.OS==='android'?{channelId:CHANNEL}:{})}
   });
+  return audioStatus;
 }
 export function armAlarm(destination:Point,radius:number,label:string,travelMode:'bus'|'train'|'other'='bus'){return exclusive(async()=>{
   const alarm=createAlarm(destination,radius,label,Date.now(),travelMode);

@@ -2,6 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {emergencyDefaults,emergencyCreate,emergencyTransition,emergencyText} from '../src/emergency-model.mjs';
 import {emergencySmsDraft,emergencySmsDraftAllowed} from '../src/emergency-message.mjs';
+import {multiContactSmsUrl} from '../src/emergency-call-links.mjs';
 const now=1700000200000;
 function fixture(){const i=emergencyTransition(emergencyCreate('message','accident',5,now-10000),'activate',now);return {...emergencyDefaults(),profile:{...emergencyDefaults().profile,shareLocation:true},incidents:[{...i,location:{latitude:17.38504,longitude:78.48667,accuracy:14,timestamp:now-1000}}]}}
 test('accident SMS drafts include one selected recipient and a timestamped snapshot, without claiming delivery',()=>{
@@ -29,4 +30,12 @@ test('possible-accident messages are explicit about uncertainty in English and T
  const state=fixture(),incident={...state.incidents[0],type:'possible-accident'};
  assert.match(emergencyText(incident,state.profile,now),/Possible accident.*not confirmed/);
  assert.match(emergencyText(incident,state.profile,now,'te'),/ఇంకా నిర్ధారణ కాలేదు/);
+});
+
+test('multiContactSmsUrl builds deduplicated SMS links across Android and iOS',()=>{
+ const contacts=[{phone:'+919876543210'},{phone:'+919876543210'},{phone:'+919999988888'},{phone:'invalid'}];
+ assert.equal(multiContactSmsUrl(contacts,'Accident SOS','android'),'smsto:+919876543210,+919999988888?body=Accident%20SOS');
+ assert.equal(multiContactSmsUrl(contacts,'Accident SOS','ios'),'sms:/open?addresses=%2B919876543210%2C%2B919999988888&body=Accident%20SOS');
+ assert.equal(multiContactSmsUrl([{phone:'+919876543210'}],'Hi','ios'),'sms:+919876543210&body=Hi');
+ assert.equal(multiContactSmsUrl([], 'Hi', 'android'), '');
 });

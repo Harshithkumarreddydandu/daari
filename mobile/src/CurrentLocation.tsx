@@ -30,9 +30,11 @@ export function CurrentLocation({onFix,compact=false,refreshRequest=0,allowed=tr
      }).catch(()=>{named.current=false});
     }
    }
-   const subscription=await Location.watchPositionAsync({accuracy:Location.Accuracy.High,timeInterval:2000,distanceInterval:0},receive);
+   const last=await Location.getLastKnownPositionAsync({maxAge:120000}).catch(()=>null);
+   if(last)receive(last);
+   const subscription=await Location.watchPositionAsync({accuracy:Location.Accuracy.High,timeInterval:1000,distanceInterval:1},receive);
    if(!alive.current||sequence!==epoch.current){subscription.remove();return}watcher.current=subscription;
-   receive(await withTimeout(Location.getCurrentPositionAsync({accuracy:Location.Accuracy.High}),20000,'GPS timed out. Try outdoors.'));
+   receive(await withTimeout(Location.getCurrentPositionAsync({accuracy:Location.Accuracy.Balanced}),12000,'GPS timed out. Try outdoors.'));
   }catch(error){if(alive.current&&sequence===epoch.current)setStatus(trustworthyLocation(lastFix.current)?'GPS connected':friendlyGpsError(error))}
  }
  useEffect(()=>{

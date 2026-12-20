@@ -9,7 +9,6 @@ import type { LocationObject } from 'expo-location';
 import { validPoint } from './alarm-engine.mjs';
 import { LivePositionLayers } from './LivePositionLayers';
 import { acceptLocationFix, followLocationTarget, liveMapPosition } from './live-map-model.mjs';
-import { trustworthyLocation } from './location-model.mjs';
 import { mapStyle, mapTileAttribution } from './map-tiles';
 import { tapConfirm, tapSelection } from './motion';
 import { searchPlaces } from './place-search-client';
@@ -37,7 +36,7 @@ export function MapPicker({ initial, currentFix = null, onChoose, onClose, trave
   const watcher = useRef<Location.LocationSubscription | null>(null);
 
   const [userFix, setUserFix] = useState<LocationObject | null>(() =>
-    trustworthyLocation(currentFix) ? currentFix : null,
+    liveMapPosition(currentFix) ? currentFix : null,
   );
   const [selected, setSelected] = useState<Selection | null>(
     initial ? { ...initial, label: initial.label || 'Selected destination' } : null,
@@ -53,9 +52,10 @@ export function MapPicker({ initial, currentFix = null, onChoose, onClose, trave
   const [status, setStatus] = useState('Loading online street map…');
 
   const [initialView] = useState(() => {
+    const startPos = liveMapPosition(currentFix);
     if (initial) return { center: [initial.longitude, initial.latitude] as [number, number], zoom: 14 };
-    if (trustworthyLocation(currentFix)) {
-      return { center: [currentFix!.coords.longitude, currentFix!.coords.latitude] as [number, number], zoom: 12 };
+    if (startPos) {
+      return { center: startPos.coordinate, zoom: 14 };
     }
     return { center: [78.9629, 20.5937] as [number, number], zoom: 4.2 };
   });
@@ -67,9 +67,12 @@ export function MapPicker({ initial, currentFix = null, onChoose, onClose, trave
     watcher.current = null;
     try {
       const sub = await Location.watchPositionAsync(
-        { accuracy: Location.Accuracy.High, timeInterval: 2000, distanceInterval: 0 },
+        { accuracy: Location.Accuracy.High, timeInterval: 1000, distanceInterval: 1 },
         (fix) => {
-          if (alive.current && acceptLocationFix(null, fix, Date.now())) setUserFix(fix);
+          if (alive.current && acceptLocationFix(null, fix, Date.now())) {
+            setUserFix(fix);
+            setNow(Date.now());
+          }
         },
       );
       if (!alive.current) {
@@ -179,6 +182,7 @@ export function MapPicker({ initial, currentFix = null, onChoose, onClose, trave
       ]);
       if (!alive.current) return;
       setUserFix(fix);
+      setNow(Date.now());
       void startLiveWatcher();
       const { latitude, longitude, accuracy } = fix.coords;
       prevFollow.current = { latitude, longitude };
@@ -313,8 +317,17 @@ export function MapPicker({ initial, currentFix = null, onChoose, onClose, trave
           </Map>
 
           <View pointerEvents="none" style={styles.crosshairWrap}>
-            <View style={styles.crosshairRing} />
-            <View style={styles.crosshairDot} />
+            {!selected ? (
+              <View style={styles.centerPinMarker}>
+                <Ionicons name="location" size={38} color="#c94032" />
+                <View style={styles.centerPinShadow} />
+              </View>
+            ) : (
+              <>
+                <View style={styles.crosshairRing} />
+                <View style={styles.crosshairDot} />
+              </>
+            )}
           </View>
 
           <Pressable
@@ -373,17 +386,28 @@ export function MapPicker({ initial, currentFix = null, onChoose, onClose, trave
           {selected && <Text style={styles.selectedTitle}>{selected.label}</Text>}
           <Pressable
             accessibilityRole="button"
-            accessibilityState={{ disabled: !selected }}
-            disabled={!selected}
-            style={[styles.primary, !selected && styles.disabled]}
+            accessibilityState={{ disabled: !selected && !mapReady }}
+            disabled={!selected && !mapReady}
+            style={[styles.primary, !selected && !mapReady && styles.disabled]}
             onPress={() => {
               if (selected) {
                 tapConfirm();
                 onChoose(selected);
+                return;
+              }
+              if (mapReady) {
+                void mapRef.current?.getCenter().then(([longitude, latitude]) => {
+                  tapConfirm();
+                  onChoose({
+                    latitude,
+                    longitude,
+                    label: `Map pin ${latitude.toFixed(4)}, ${longitude.toFixed(4)}`,
+                  });
+                }).catch(() => setStatus('Tap anywhere on the map to place your destination pin.'));
               }
             }}
           >
-            <Text style={styles.primaryText}>Use this destination</Text>
+            <Text style={styles.primaryText}>{selected ? 'Use this destination' : 'Set center pin as destination'}</Text>
           </Pressable>
           <Text style={styles.caption}>
             Search: Photon / © OpenStreetMap. City results select a centre; enter a full street address for a specific place.
@@ -464,9 +488,11 @@ const styles = StyleSheet.create({
   mapFrame: { flex: 1, minHeight: 180, backgroundColor: '#e7eddf' },
   map: { flex: 1 },
   pin: { width: 22, height: 22, borderRadius: 11, backgroundColor: '#d5b468', borderWidth: 4, borderColor: '#183f35' },
-  crosshairWrap: { position: 'absolute', left: '50%', top: '50%', width: 28, height: 28, marginLeft: -14, marginTop: -14, alignItems: 'center', justifyContent: 'center' },
-  crosshairRing: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, borderColor: '#183f3599', backgroundColor: '#ffffff33' },
-  crosshairDot: { position: 'absolute', width: 6, height: 6, borderRadius: 3, backgroundColor: '#183f35' },
+  crosshairWrap: { position: 'absolute', left: '50%', top: '50%', width: 44, height: 48, marginLeft: -22, marginTop: -38, alignItems: 'center', justifyContent: 'center' },
+  centerPinMarker: { alignItems: 'center', justifyContent: 'flex-end', height: 46 },
+  centerPinShadow: { width: 10, height: 4, borderRadius: 5, backgroundColor: '#183f3566', marginTop: -3 },
+  crosshairRing: { marginTop: 14, width: 24, height: 24, borderRadius: 12, borderWidth: 2, borderColor: '#183f3599', backgroundColor: '#ffffff33' },
+  crosshairDot: { position: 'absolute', top: 35, width: 6, height: 6, borderRadius: 3, backgroundColor: '#183f35' },
   centerPinFab: {
     position: 'absolute',
     left: 14,

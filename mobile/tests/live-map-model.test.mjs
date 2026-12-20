@@ -13,12 +13,14 @@ test('accepts monotonic valid GPS fixes and rejects malformed, future or older p
   assert.equal(acceptLocationFix(null,{coords:{latitude:17.3,longitude:78.4,accuracy:8},timestamp:now+60000},now),false);
 });
 
-test('exposes fresh accurate GPS fixes for map rendering without keeping stale or coarse positions',()=>{
+test('exposes fresh indoor and outdoor fixes for map rendering without keeping stale or extreme coarse fixes',()=>{
   const pos=liveMapPosition(baseFix,now);
   assert.deepEqual(pos?.coordinate,[78.4867,17.385]);
   assert.equal(pos?.accuracyMeters,8);
+  const indoor=liveMapPosition({coords:{latitude:17.385,longitude:78.4867,accuracy:150},timestamp:now-1000},now);
+  assert.equal(indoor?.accuracyMeters,150);
   assert.equal(liveMapPosition({...baseFix,timestamp:now-31000},now),null);
-  assert.equal(liveMapPosition({coords:{latitude:17.385,longitude:78.4867,accuracy:150},timestamp:now-1000},now),null);
+  assert.equal(liveMapPosition({coords:{latitude:17.385,longitude:78.4867,accuracy:2500},timestamp:now-1000},now),null);
 });
 
 test('follow mode zooms initially, tracks movement without overriding zoom, and pauses when disabled',()=>{

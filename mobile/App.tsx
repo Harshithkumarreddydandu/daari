@@ -89,7 +89,7 @@ function DaariApp(){
   async function action(run:()=>Promise<unknown>){if(working.current)return;working.current=true;setBusy(true);setMessage('');try{await run();await refresh()}catch(error){setMessage(error instanceof Error?error.message:String(error))}finally{working.current=false;setBusy(false)}
   }
   function chooseMode(next:JourneyMode){setMode(next)}
-  async function testAlert(){setBusy(true);setMessage('');setTested(false);try{tapSuccess();await testNotification()}catch(e){setMessage(e instanceof Error?e.message:'Could not test the alert.');throw e}finally{setBusy(false)}}
+  async function testAlert(){setBusy(true);setMessage('');setTested(false);try{tapSuccess();const diag=await testNotification();if(diag?.alarmVolume===0)setMessage('Alarm volume is at 0 on your phone. Turn up Alarm volume so you hear wake-up alerts.')}catch(e){setMessage(e instanceof Error?e.message:'Could not test the alert.');throw e}finally{setBusy(false)}}
   async function start(){
     if(!latitude.trim()||!longitude.trim())throw Error('Choose your destination on the map first.');
     if(!tested)throw Error('Test sound and vibration, then confirm you heard the test.');

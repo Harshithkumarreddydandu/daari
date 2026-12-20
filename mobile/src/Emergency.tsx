@@ -24,6 +24,8 @@ import {reservedEmergencyCallContact,reserveEmergencyCall,emergencyDefaults,emer
 import type {EmergencyIncident,EmergencyProfile,EmergencyContact} from './emergency-model.mjs';
 import {withTimeout} from './async-operation.mjs';
 import {safetyOrigin,safetyApi,escalatePossibleAccident} from './safety-api';
+import {playTestAlarmAudio} from './alarm-audio';
+import {multiContactSmsUrl} from './emergency-call-links.mjs';
 import {SafetyCloud} from './SafetyCloud';
 export function Emergency({onSetupContact}:{onSetupContact?:()=>void}){
  const [country,setCountry]=useState<CountryCode>('IN');
@@ -43,6 +45,7 @@ export function Emergency({onSetupContact}:{onSetupContact?:()=>void}){
    const s=await save(s=>({...s,incidents:s.incidents.map(i=>i.id===incident.id?emergencyTransition(i,expired?'cancel':'activate'):i)}));
    const active=s.incidents.find(i=>i.id===incident.id);
    if(active?.status!=='activated'){setStatus('Old SOS countdown expired. Start SOS again if help is needed.');return}
+   void playTestAlarmAudio();
    setMessage(emergencyText(active,s.profile,Date.now(),language));setStatus('SOS activated. No contact or agency notification has been confirmed.');
    if(safetyOrigin)void escalatePossibleAccident(active,{location:s.profile.shareLocation,medical:s.profile.shareMedical}).then(()=>setStatus('Connected contact alerts queued. Check delivery status. No agency dispatch confirmed.')).catch(e=>setStatus(e.message));
   });
@@ -102,8 +105,9 @@ export function Emergency({onSetupContact}:{onSetupContact?:()=>void}){
    <Text style={styles.body}>{locationReadout?.locationText||'Waiting for SOS location.'}</Text><Text style={styles.body}>With permission, SOS updates GPS on this phone. Shared SMS pins are recorded snapshots; use live-sharing setup above for a moving location link.</Text>
    {primaryContact&&<>
     {button(`Call ${primaryContact.name}`,()=>openDialer(primaryContact.phone))}
-    {button(`Review location SMS to ${primaryContact.name}`,()=>Linking.openURL(smsUrl(primaryContact.phone)))}
+    {button(data.contacts.length>1?`Review Accident/Location SMS to all ${data.contacts.length} contacts`:`Review location SMS to ${primaryContact.name}`,()=>{const url=multiContactSmsUrl(data.contacts,message,Platform.OS);if(!url)throw Error('Save a valid phone number first.');return Linking.openURL(url)})}
    </>}
+   {data.contacts.length>1&&data.contacts.filter(c=>!c.primary).map(c=><View key={c.id}>{button(`Call ${c.name}`,()=>openDialer(c.phone))}</View>)}
    {button('Share SOS location snapshot',()=>Share.share({message}))}
    {incident.status==='activated'&&(()=>{
     const closest=closestByEmergencyType(nearbyPlaces);
@@ -138,7 +142,7 @@ export function Emergency({onSetupContact}:{onSetupContact?:()=>void}){
   {data.contacts.map(c=><View key={c.id} style={styles.panel}><Text style={styles.link}>{c.name} {c.primary?'· Primary':''}</Text><Text style={styles.body}>{c.phone}</Text>{button('Call / test contact',()=>openDialer(c.phone))}{button('Review SMS to '+c.name,()=>Linking.openURL(`sms:${c.phone}${Platform.OS==='ios'?'&':'?'}body=${encodeURIComponent(message)}`))}{button('Edit contact',async()=>{setEditing(c.id);setName(c.name);const parts=splitContactPhone(c.phone);setCountry(parts.country);setPhone(parts.national)})}{!c.primary&&button('Make primary',()=>save(s=>({...s,contacts:emergencyContacts(s.contacts.map(v=>({...v,primary:v.id===c.id})))})))}{button('Remove '+c.name,()=>save(s=>({...s,contacts:emergencyContacts(s.contacts.filter(v=>v.id!==c.id))})))}</View>)}
   <TextInput accessibilityLabel="Emergency contact name" placeholder="Contact name" value={name} maxLength={100} onChangeText={setName} style={styles.input}/>
   <PhoneNumberField country={country} onCountry={setCountry} value={phone} onChange={setPhone} disabled={busy} label="Emergency contact phone"/>
-  {button(editing?'Save contact changes':'Add trusted contact',async()=>{const c={id:editing||Crypto.randomUUID(),name:name.trim(),phone:contactPhone(country,phone),primary:data.contacts.find(v=>v.id===editing)?.primary||false};await save(s=>({...s,contacts:emergencyContacts(editing?s.contacts.map(v=>v.id===editing?c:v):[...s.contacts,c])}));setName('');setPhone('');setCountry('IN');setEditing(null);setStatus('Contact saved on this device.');},!loaded||busy)}
+  {button(editing?'Save contact changes':'Add trusted contact',async()=>{const c={id:editing||Crypto.randomUUID(),name:name.trim(),phone:contactPhone(country,phone),primary:data.contacts.find(v=>v.id===editing)?.primary||false};let nextAuto=data.profile.autoCallPrimary;let callNote='';if(!editing&&!data.contacts.length&&!nextAuto&&Platform.OS==='android'){const granted=await requestContactCallPermission();if(granted)nextAuto=true;else callNote=' Enable phone permission if you want automatic SOS calling.'}await save(s=>({...s,contacts:emergencyContacts(editing?s.contacts.map(v=>v.id===editing?c:v):[...s.contacts,c]),profile:{...s.profile,autoCallPrimary:nextAuto}}));setProfile(p=>({...p,autoCallPrimary:nextAuto}));setName('');setPhone('');setCountry('IN');setEditing(null);setStatus((nextAuto&&!editing?'Contact saved with automatic SOS calling enabled.':'Contact saved on this device.')+callNote)},!loaded||busy)}
   {!!editing&&button('Cancel editing',async()=>{setEditing(null);setName('');setPhone('');setCountry('IN')})}
   </>}
   {button(section==='profile'?'Hide medical profile':'Medical profile & sharing choices',async()=>{setProfile(data.profile);setSection(section==='profile'?'':'profile')})}

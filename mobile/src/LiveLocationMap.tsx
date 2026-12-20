@@ -64,7 +64,7 @@ export function LiveLocationMap({fix,pinned=null,onLocate,onUsePin,onOpenMap,id=
    </View>
   </View>}
   <View style={s.actionRow}>
-   {!!onOpenMap&&<Pressable accessibilityRole="button" style={s.mapBtn} onPress={()=>{tapSelection();onOpenMap()}}><Ionicons name="pin" size={16} color="#183f35"/><Text style={s.mapBtnText}>Select on map (pin / search)</Text></Pressable>}
+   {!!onOpenMap&&<Pressable accessibilityRole="button" style={s.mapBtn} onPress={()=>{tapSelection();onOpenMap()}}><Ionicons name="pin" size={16} color="#183f35"/><Text style={s.mapBtnText}>Select from map (pin / search)</Text></Pressable>}
   </View>
   <Text style={s.body}>{position?`${following?'Following your movement':'Explore map · tap the blue button to follow'} · tap map to drop pin · ±${Math.round(position.accuracyMeters)} m`:'Waiting for fresh accurate GPS. Allow precise location and turn on phone location, then tap the blue location button.'}</Text>
   {position&&<Text selectable style={s.small}>{position.point.latitude.toFixed(5)}, {position.point.longitude.toFixed(5)} · updated {new Date(position.timestamp).toLocaleTimeString()}</Text>}

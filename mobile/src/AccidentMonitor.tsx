@@ -1,5 +1,5 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {AppState,Platform,Pressable,StyleSheet,Text,View,Vibration} from 'react-native';
+import {AppState,Platform,Pressable,StyleSheet,Text,View} from 'react-native';
 import {Accelerometer,Gyroscope} from 'expo-sensors';
 import * as Location from 'expo-location';
 import * as Crypto from 'expo-crypto';
@@ -11,6 +11,7 @@ import {SystemEmergencyHelp} from './SystemEmergencyHelp';
 import {emergencyCreate,emergencyLocation} from './emergency-model.mjs';
 import {startEmergencyTracking} from './emergency-background';
 import {readEmergency,updateEmergency} from './emergency-storage';
+import {playTestAlarmAudio} from './alarm-audio';
 export function AccidentMonitor({onOpenContacts}:{onOpenContacts?:()=>void}){
  const [enabled,setEnabled]=useState(false),[starting,setStarting]=useState(false),[status,setStatus]=useState('Off · Active only while Daari stays open on screen.'),[callInfo,setCallInfo]=useState('Automatic calling requires a saved primary contact, your opt-in and phone permission.');
  const lifecycle=useRef(createMonitorLifecycle()).current,mounted=useRef(true);
@@ -52,7 +53,7 @@ export function AccidentMonitor({onOpenContacts}:{onOpenContacts?:()=>void}){
      const saved=await updateEmergency(s=>!current()||s.incidents.some(i=>['countdown','activated'].includes(i.status))?s:{...s,incidents:[incident,...s.incidents].slice(0,20)});
      if(!current()||!saved.incidents.some(i=>i.id===incident.id))return;
      if(saved.profile.shareLocation)void startEmergencyTracking().catch(()=>{if(current())setStatus('SOS countdown saved; GPS sharing is unavailable. Open SOS.')});
-     Vibration.vibrate([0,500,250,500]);setStatus('Possible impact: 30s SOS countdown started.');
+     void playTestAlarmAudio();setStatus('Possible impact: 30s SOS countdown started.');
      try{await Notifications.scheduleNotificationAsync({content:{title:'Are you safe?',body:'Possible impact detected. Open Daari SOS to cancel or start help.',sound:'daari_alarm.wav',data:{screen:'sos',incidentId:incident.id}},trigger:Platform.OS==='android'?{channelId:'daari-destination-v3'}:null})}catch{if(current())setStatus('SOS countdown saved; notification unavailable. Open SOS to respond.')}
     })().catch(()=>{if(current())setStatus('Could not prepare SOS. Open SOS or use direct calling. If a countdown is shown, you can cancel it.')}).finally(()=>{creating=false});
    });

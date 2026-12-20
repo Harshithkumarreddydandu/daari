@@ -9,7 +9,7 @@ if [ -d /opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home ]; then
 fi
 build_root=$(mktemp -d "${TMPDIR:-/tmp}/daari-native-clean.XXXXXX")
 printf 'Clean native checkout: %s\n' "$build_root"
-for name in App.tsx index.js app.json app.config.js package.json package-lock.json tsconfig.json src assets plugins tests scripts; do
+for name in App.tsx index.js app.json app.config.js package.json package-lock.json tsconfig.json src assets plugins modules tests scripts; do
  if [ -e "$project_root/$name" ]; then cp -R "$project_root/$name" "$build_root/$name"; fi
 done
 cd "$build_root"

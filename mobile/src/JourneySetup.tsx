@@ -29,7 +29,7 @@ export function JourneySetup(p:Props){
    </View>
    <Text accessibilityRole="header" style={s.heading}>Where are you headed?</Text>
    <Text style={s.body}>Pick any bus stop, station, or map pin.</Text>
-   {button('📍 Choose destination',()=>{tapConfirm();p.onMap()},true,p.busy)}
+   {button('📍 Select from map',()=>{tapConfirm();p.onMap()},true,p.busy)}
    {!!p.savedPlaces?.length&&<View style={s.quickBox}><Text style={s.label}>SAVED STOPS</Text><View style={s.row}>{p.savedPlaces.slice(0,4).map(place=><Pressable key={place.id} accessibilityRole="button" disabled={p.busy} onPress={()=>{tapSelection();p.onQuickPlace?.(place)}} style={({pressed})=>[s.quickChip,pressed&&s.pressed]}><Text style={s.quickText}>★ {place.label}</Text></Pressable>)}</View></View>}
   </>}
   {step===2&&<>

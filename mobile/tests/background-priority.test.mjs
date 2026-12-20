@@ -22,6 +22,7 @@ test('a stalled sharing upload cannot delay arrival notifications or ending a jo
   'expo-task-manager':{defineTask:(_name,callback)=>{task=callback}},
   'expo-notifications':{setNotificationHandler:()=>{},addNotificationResponseReceivedListener:()=>({remove(){}}),getLastNotificationResponseAsync:async()=>null,scheduleNotificationAsync:async request=>{requests.push(request);return request.identifier},cancelScheduledNotificationAsync:async()=>{},dismissNotificationAsync:async()=>{},AndroidNotificationPriority:{MAX:2},SchedulableTriggerInputTypes:{TIME_INTERVAL:'timeInterval'}},
   'react-native':{Platform:{OS:'android'}},
+  './alarm-audio':{playTestAlarmAudio:async()=>null,startLoopAlarmAudio:async()=>{},stopAlarmAudio:()=>{}},
   './alarm-engine.mjs':engine,'./journey-options.mjs':options,'./location-model.mjs':locationModel,'./alert-plan.mjs':plan,'./async-operation.mjs':asyncOperation
  };
  const source=await readFile(new URL('../src/background.ts',import.meta.url),'utf8');
