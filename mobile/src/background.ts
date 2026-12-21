@@ -11,10 +11,11 @@ import {playTestAlarmAudio,startLoopAlarmAudio,stopAlarmAudio} from './alarm-aud
 import {journeyDistance} from './journey-options.mjs';
 import {locationPrecisionStatus} from './location-model.mjs';
 import {withTimeout} from './async-operation.mjs';
+import {notificationAlarmMode} from './alarm-test-model.mjs';
 import type {Alarm,Point} from './alarm-engine.mjs';
 
 const TASK='daari-destination-location-v1',KEY='daari-native-alarm-v1',LEGACY_CHANNELS=['daari-destination-v1','daari-destination-v2'],CHANNEL='daari-destination-v3',CATEGORY='daari-destination',ALARM_SOUND='daari_alarm.wav';
-export function triggerAlertVibration(loop=false){if(loop)void startLoopAlarmAudio();else void playTestAlarmAudio()}
+export function triggerAlertVibration(loop=false){if(loop)void startLoopAlarmAudio();else void playTestAlarmAudio().catch(()=>{})}
 export function stopAlertVibration(){stopAlarmAudio()}
 let pending:Promise<unknown>=Promise.resolve();
 function exclusive<T>(action:()=>Promise<T>):Promise<T>{const next=pending.then(action,action);pending=next.catch(()=>{});return next}
@@ -103,13 +104,14 @@ async function processLocations(locations:Location.LocationObject[],error?:{mess
 TaskManager.defineTask<{locations:Location.LocationObject[]}>(TASK,async({data,error})=>processLocations(data?.locations??[],error??undefined));
 export function recordForegroundFix(fix:Location.LocationObject){return processLocations([fix])}
 export async function testNotification(){
+  // Test native ALARM audio even when notification access is denied or broken.
+  const audioStatus=await playTestAlarmAudio();
   await configureNotifications();const permissions=await Notifications.requestPermissionsAsync();
-  if(!permissions.granted)throw Error('Allow notifications to test sound and vibration.');
+  if(!permissions.granted)throw Error('Sound and vibration were tested directly. Allow notifications in app settings, then test again before starting a journey.');
   for(const id of ['daari-test-now','daari-test-locked']){
     await Notifications.cancelScheduledNotificationAsync(id).catch(()=>{});
     await Notifications.dismissNotificationAsync(id).catch(()=>{});
   }
-  const audioStatus=await playTestAlarmAudio();
   const content={
     title:'Daari sound & vibration test',
     body:'Check that you can hear the wake-up chime and feel vibration. Phone volume, Silent/Focus and DND still apply.',
@@ -172,7 +174,8 @@ export async function getHealth(){
 }
 Notifications.addNotificationReceivedListener?.(notification=>{
   const id=notification.request.identifier||'';
-  if(id.startsWith('daari-arrival-')||id.startsWith('daari-train-ready-')||id.startsWith('daari-test-'))triggerAlertVibration(false);
+  const mode=notificationAlarmMode(id);
+  if(mode)triggerAlertVibration(mode==='loop');
 });
 Notifications.addNotificationResponseReceivedListener(response=>{
   if(response.actionIdentifier==='ACKNOWLEDGE'){

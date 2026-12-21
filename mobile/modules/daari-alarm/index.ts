@@ -7,6 +7,12 @@ export type AlarmAudioStatus = {
   notificationMaxVolume?: number;
   ringerMode?: number;
   hasVibrator?: boolean;
+  audioStarted?: boolean;
+  audioPlaying?: boolean;
+  audioFocusGranted?: boolean;
+  batteryUnrestricted?: boolean;
+  interruptionFilter?: number;
+  vibrationStarted?: boolean;
 };
 
 type NativeDaariAlarm = {
@@ -14,6 +20,7 @@ type NativeDaariAlarm = {
   startLoopAlarm(): Promise<boolean>;
   stopAlarm(): Promise<boolean>;
   getAudioStatus(): Promise<AlarmAudioStatus>;
+  adjustAlarmVolume(step: number): Promise<AlarmAudioStatus>;
 };
 
 export default requireOptionalNativeModule<NativeDaariAlarm>('DaariAlarm');

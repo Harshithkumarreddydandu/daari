@@ -1,11 +1,12 @@
 import React,{useEffect,useState} from 'react';
-import {Image,Linking,Pressable,StyleSheet,Text,View,TextInput} from 'react-native';
+import {Image,Linking,Platform,Pressable,StyleSheet,Text,View,TextInput} from 'react-native';
 import {Ionicons} from '@expo/vector-icons';
 import {parseAlertKm,validAlertDistance} from './alert-distance.mjs';
 import {journeyModes,journeyDistance} from './journey-options.mjs';
 import type {JourneyMode} from './journey-options.mjs';
 import type {Place} from './library-model.mjs';
 import {tapConfirm,tapSelection,tapSuccess} from './motion';
+import {changeAlarmVolume,openAlarmSoundSettings} from './AlarmSoundCheck';
 const modeIcons:Record<JourneyMode,'bus-outline'|'train-outline'|'navigate-outline'>={bus:'bus-outline',train:'train-outline',other:'navigate-outline'};
 type Props={mode:JourneyMode,onMode:(mode:JourneyMode)=>void,label:string,onLabel:(v:string)=>void,latitude:string,longitude:string,onLatitude:(v:string)=>void,onLongitude:(v:string)=>void,radius:string,onRadius:(v:string)=>void,selected:boolean,tested:boolean,onTested:(v:boolean)=>void,busy:boolean,message:string,savedPlaces?:Place[],onQuickPlace?:(place:Place)=>void,onMap:()=>void,onTest:()=>Promise<void>,onStart:()=>void,onSave:()=>void,onGuide:()=>void,onStep:()=>void};
 export function JourneySetup(p:Props){
@@ -49,8 +50,11 @@ export function JourneySetup(p:Props){
    <Text accessibilityRole="header" style={s.heading}>Test, then start</Text>
    <View style={s.summaryBox}><Text style={s.summary}>{p.label}</Text><Text style={s.body}>Sound + vibration within {journeyDistance(Number(p.radius))}</Text></View>
    {!p.tested?<>
-    {button(p.busy?'Please wait…':waiting?`Sound in ${Math.ceil((testAfter-now)/1000)} seconds…`:'Test sound & vibration',()=>{tapConfirm();p.onTested(false);void p.onTest().then(()=>{setTestAfter(Date.now()+5000);setNow(Date.now())}).catch(()=>setTestAfter(0))},true,p.busy||waiting)}
-    {!!testAfter&&!waiting&&<View accessibilityLiveRegion="polite" style={s.summaryBox}><Text style={s.summary}>Did you hear or feel it?</Text>{button('Yes, my alert worked',()=>{tapSuccess();p.onTested(true)},true,p.busy)}<Text style={s.body}>No sound? Check phone volume and notification settings, then test again.</Text>{button('Open app settings',()=>void Linking.openSettings(),false,p.busy)}</View>}
+    {button(p.busy?'Please wait…':waiting?`Sound in ${Math.ceil((testAfter-now)/1000)} seconds…`:'Test sound & vibration',()=>{p.onTested(false);void p.onTest().then(()=>{setTestAfter(Date.now()+5000);setNow(Date.now())}).catch(()=>setTestAfter(0))},true,p.busy||waiting)}
+    {!!testAfter&&!waiting&&<View accessibilityLiveRegion="polite" style={s.summaryBox}><Text style={s.summary}>Did you hear the alarm?</Text>{button('Yes, I heard the alarm',()=>{tapSuccess();p.onTested(true)},true,p.busy)}<Text style={s.body}>Confirm only after hearing the sound. Check vibration separately too.</Text></View>}
+    {Platform.OS==='android'&&button('Alarm volume +',()=>void changeAlarmVolume(1).catch(()=>openAlarmSoundSettings().catch(()=>{})),false,p.busy)}
+    {button('No sound? Open Alarm volume controls',()=>void openAlarmSoundSettings().catch(()=>{}),false,p.busy)}
+    {button('Open app permissions & battery settings',()=>void Linking.openSettings().catch(()=>{}),false,p.busy)}
    </>:<><Text style={s.success}>✓ Alert tested</Text>{button(p.busy?'Starting…':'Start tracking & alert',()=>{tapSuccess();p.onStart()},true,p.busy||!p.selected||!distanceValid)}</>}
    <Text style={s.body}>Allow Always location & notifications when asked. Keep your phone on and use a backup alarm.</Text>
    {button('← Change alert distance',()=>go(2),false,p.busy)}

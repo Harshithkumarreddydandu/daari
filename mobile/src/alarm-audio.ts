@@ -1,5 +1,4 @@
-import * as Haptics from 'expo-haptics';
-import { Vibration } from 'react-native';
+import { Platform, Vibration } from 'react-native';
 import DaariAlarm from '../modules/daari-alarm';
 import type { AlarmAudioStatus } from '../modules/daari-alarm';
 
@@ -8,13 +7,17 @@ import type { AlarmAudioStatus } from '../modules/daari-alarm';
  */
 export async function playTestAlarmAudio(): Promise<AlarmAudioStatus | null> {
   try {
-    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {});
-  } catch {}
-  try {
     if (DaariAlarm) {
-      return await DaariAlarm.playTestAlarm();
+      const status = await DaariAlarm.playTestAlarm();
+      if (Platform.OS === 'android' && typeof status?.audioStarted !== 'boolean') {
+        throw Error('Alarm playback did not report its status.');
+      }
+      return status;
     }
-  } catch {}
+  } catch {
+    if (Platform.OS === 'android') throw Error('The phone could not start the alarm sound. Open sound settings and test again.');
+  }
+  if (Platform.OS === 'android') throw Error('This installation has no working native alarm module. Install the latest Daari APK and test again.');
   try {
     Vibration?.vibrate?.([0, 600, 200, 600, 200, 900], false);
   } catch {}

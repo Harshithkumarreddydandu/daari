@@ -28,6 +28,9 @@ import {loadSafetyOrigin} from './src/safety-api';
 import {JourneySharing} from './src/JourneySharing';
 import {Brand} from './src/Brand';
 import {Readiness} from './src/Readiness';
+import {AlarmSoundCheck} from './src/AlarmSoundCheck';
+import {alarmTestBlocker,alarmTestSummary} from './src/alarm-test-model.mjs';
+import appInfo from './app.json';
 import {EmergencyContactSetup} from './src/EmergencyContactSetup';
 import {EmergencyBanner} from './src/EmergencyBanner';
 import {Emergency} from './src/Emergency';
@@ -89,7 +92,7 @@ function DaariApp(){
   async function action(run:()=>Promise<unknown>){if(working.current)return;working.current=true;setBusy(true);setMessage('');try{await run();await refresh()}catch(error){setMessage(error instanceof Error?error.message:String(error))}finally{working.current=false;setBusy(false)}
   }
   function chooseMode(next:JourneyMode){setMode(next)}
-  async function testAlert(){setBusy(true);setMessage('');setTested(false);try{tapSuccess();const diag=await testNotification();if(diag?.alarmVolume===0)setMessage('Alarm volume is at 0 on your phone. Turn up Alarm volume so you hear wake-up alerts.')}catch(e){setMessage(e instanceof Error?e.message:'Could not test the alert.');throw e}finally{setBusy(false)}}
+  async function testAlert(){setBusy(true);setMessage('');setTested(false);try{const diag=await testNotification();const summary=alarmTestSummary(diag);if(alarmTestBlocker(diag))throw Error(summary);setMessage(summary)}catch(e){setMessage(e instanceof Error?e.message:'Could not test the alert.');throw e}finally{setBusy(false)}}
   async function start(){
     if(!latitude.trim()||!longitude.trim())throw Error('Choose your destination on the map first.');
     if(!tested)throw Error('Test sound and vibration, then confirm you heard the test.');
@@ -132,7 +135,7 @@ function DaariApp(){
     {tab!=='journey'&&<Text accessibilityRole="header" style={styles.title}>{tab==='places'?'Saved stops & stations':tab==='history'?'Past journeys':tab==='help'?'Emergency help':'Your account & settings'}</Text>}
     {tab!=='journey'&&<Text style={styles.body}>{tab==='places'?'Choose a saved place, review your alert, then start.':tab==='history'?'Choose a past journey to set it up again.':tab==='help'?'Call for help or prepare a message for someone you trust.':'Sign in, manage your saved places and make Daari yours.'}</Text>}
     <View style={{display:tab==='help'?'flex':'none'}}><Emergency onSetupContact={()=>setContactSetupRequest(v=>v+1)}/></View>
-    {tab==='settings'&&<><CloudSettings onRefresh={()=>void refresh()}/><Readiness/><PrivacyInfo/><Pressable accessibilityRole="button" style={styles.secondary} onPress={()=>setGuideOpen(true)}><Text style={styles.secondaryText}>User guide · English / తెలుగు</Text></Pressable><Pressable accessibilityRole="button" style={styles.secondary} onPress={()=>setTab('help')}><Text style={styles.secondaryText}>Emergency contacts & car/crash alerts</Text></Pressable></>}
+    {tab==='settings'&&<><Text style={styles.body}>Daari {appInfo.expo.version} · build {Platform.OS==='android'?appInfo.expo.android.versionCode:appInfo.expo.ios.buildNumber}</Text><AlarmSoundCheck activeJourney={!!alarm}/><CloudSettings onRefresh={()=>void refresh()}/><Readiness/><PrivacyInfo/><Pressable accessibilityRole="button" style={styles.secondary} onPress={()=>setGuideOpen(true)}><Text style={styles.secondaryText}>User guide · English / తెలుగు</Text></Pressable><Pressable accessibilityRole="button" style={styles.secondary} onPress={()=>setTab('help')}><Text style={styles.secondaryText}>Emergency contacts & car/crash alerts</Text></Pressable></>}
     <View style={{display:tab==='journey'?'flex':'none'}}><CurrentLocation compact allowed={allowForegroundLocation} refreshRequest={locateRequest} onFix={fix=>{setCurrentFix(fix);void recordEmergencyFix(fix).catch(()=>{});if(health.alarm)void recordForegroundFix(fix).then(refresh).catch(()=>setMessage('Could not update the destination alert. Check location permissions.'))}}/></View>
     {tab==='journey'&&!alarm&&<LiveLocationMap fix={currentFix} pinned={selected?{latitude:Number(latitude),longitude:Number(longitude),label}:null} onLocate={()=>setLocateRequest(v=>v+1)} onOpenMap={()=>setMapOpen(true)} onUsePin={point=>{setLabel(point.label);setLatitude(String(point.latitude));setLongitude(String(point.longitude));setTested(false);setMessage('')}}/>}
     {tab==='journey'&&(alarm?<View style={[styles.card,sleepView&&styles.sleepCard]}>
